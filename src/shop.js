@@ -64,7 +64,7 @@ function preview(detail, x) {
   const sun = new T.DirectionalLight(0xffe9cf, 2.4)
   sun.position.set(3, 4, 4)
   scene.add(sun)
-  const obj = avatar(profile.skin)
+  const obj = avatar(profile.skin, 0, 0, true)
   scene.add(obj)
   cam.position.set(0.08, 1.13, 4.55)
   cam.lookAt(0.08, 1.13, 0)
@@ -154,7 +154,7 @@ function portrait(x) {
   pictures.set(pic, url)
   return url
 }
-export function shop({ modal, me, update, dress, sound, toast }) {
+export function shop({ modal, me, update, dress, sound, toast, face }) {
   let category = 'skin',
     locker = false,
     chosen
@@ -191,6 +191,7 @@ export function shop({ modal, me, update, dress, sound, toast }) {
         },
         type === category ? 'current' : '',
       )
+    if (locker) button(bar, 'フェイススキン', face, 'faceBtn')
     let wallet = document.createElement('strong')
     wallet.textContent = coins()
     bar.append(wallet)

@@ -1,3 +1,4 @@
+import { wearFace } from './selfie'
 import { weapon, guns } from './weapons'
 import { taunt } from './emotes'
 import { gear, palettes } from './gear'
@@ -306,10 +307,11 @@ function template(id) {
   for (let p of [head, sword, scarf, gun, torso]) bake(p)
   return root
 }
-export function avatar(id, axeId = 0, wingId = 0) {
+export function avatar(id, axeId = 0, wingId = 0, local = false) {
   const root = (templates[id] ??= template(id)).clone(),
     [body, l, r] = root.children,
     [head, tail, gun, sword, a, b] = body.children
+  if (local) wearFace(head)
   const wings = gear('wing', wingId),
     axe = gear('axe', axeId)
   root.add(wings)

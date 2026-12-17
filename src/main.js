@@ -1,3 +1,4 @@
+import { studio, stopStudio } from './selfie'
 import { finale } from './finale'
 import { maps } from './maps'
 import { scope } from './scope'
@@ -116,12 +117,14 @@ function toast(s) {
   timer = setTimeout(() => ($('toast').hidden = true), 3300)
 }
 function close() {
+  stopStudio()
   ctl.cancel()
   $('body').replaceChildren()
   $('modal').hidden = true
   if (state && state.win === -1) lock()
 }
 function modal(title) {
+  stopStudio()
   document.querySelector('article').classList.remove('boutique')
   document.querySelector('article').scrollTop = 0
   ctl.clear()
@@ -150,7 +153,7 @@ function field(val, placeholder, max = 12) {
 }
 function dress() {
   hero?.removeFromParent()
-  hero = avatar(me.skin, me.axe, me.wing)
+  hero = avatar(me.skin, me.axe, me.wing, true)
   scene.add(hero)
   hero.visible = !state
 }
@@ -390,7 +393,15 @@ $('profile').onclick = () => {
     'yellow',
   )
 }
-const refreshWallet = shop({ modal, me, update, dress, sound, toast })
+const refreshWallet = shop({
+  modal,
+  me,
+  update,
+  dress,
+  sound,
+  toast,
+  face: () => studio({ modal, toast, dress, close }),
+})
 let movie = null
 const ops = operations({
   canPlayFinale: () => !state && !movie,
@@ -546,6 +557,7 @@ for (let id of ['stance', 'zone']) {
   $('hud').append(el)
 }
 function begin(s) {
+  stopStudio()
   zoom = low = burst = 0
   camDistance = 4
   aimLength = 15
@@ -583,6 +595,7 @@ function begin(s) {
   if (net.host) lock()
 }
 function home() {
+  stopStudio()
   endEdit()
   scope(0)
   clearPins()
@@ -889,7 +902,7 @@ function match(dt, t) {
   for (let q of state.ps) {
     let o = models.get(q.id)
     if (!o) {
-      o = avatar(q.skin, q.axe, q.wing)
+      o = avatar(q.skin, q.axe, q.wing, q.id === net.id)
       o.traverse((m) => (m.castShadow = true))
       models.set(q.id, o)
       scene.add(o)
