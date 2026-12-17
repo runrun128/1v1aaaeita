@@ -25,7 +25,7 @@ for (let mode = 0; mode < 4; mode++) {
   let game = new Game(mode, players, arena)
   assert.equal(game.s.ps.length, [16, 16, 15, 16][mode])
   assert(game.s.ps.every((p) => p.gliding && p.y === 28))
-  assert.equal(game.s.drops.length, 52)
+  assert.equal(game.s.drops.length, arena.size)
   for (let i = 0; i < 160; i++) game.step(0.05)
   assert(game.s.ps.every((p) => !p.gliding))
   assert.equal(game.s.phase, 1)
@@ -87,7 +87,7 @@ duck.shoot(shooter)
 assert(enemy.hp < 150)
 let royale = new Game(0, players.slice(0, 2), arena)
 assert.equal(royale.s.ps.length, 16)
-assert.equal(royale.s.drops.length, 52)
+assert.equal(royale.s.drops.length, arena.size)
 for (let i = 0; i < 160; i++) royale.step(0.05)
 assert(royale.s.ps.every((p) => !p.gliding))
 let player = royale.s.ps[0]
@@ -281,3 +281,29 @@ assert.equal(arena.ray(new V(1, 5, -1), new V(0, -1, 0), 4).idx, 0)
 assert(mod.exports.applyEdit(practice, 'p0', { uid: 2, mask: 3 }))
 assert.equal(practice.s.bs[1].r, 3)
 console.log('Floor quadrants and stair rotation OK')
+for (const [id, half] of [80, 96, 108].entries()) {
+  const map = new Arena({ add() {} }, false, id)
+  const br = new Game(0, players, map)
+  assert.equal(br.s.mapId, id)
+  assert.equal(map.size, half)
+  assert.equal(br.s.drops.length, half)
+  assert(br.s.drops.every((o) => Math.max(Math.abs(o.x), Math.abs(o.z)) < half))
+  const first = br.s.ps[0]
+  first.y = 0
+  first.gliding = false
+  for (let j = 0; j < 22; j++)
+    mod.exports.supplies(
+      br.s,
+      first,
+      { open: true, take: 0, drink: 0 },
+      map,
+      0.05,
+    )
+  assert.equal(br.s.drops.length, half + 2)
+  assert.equal(new Set(br.s.drops.map((d) => d.id)).size, half + 2)
+  assert.equal(br.s.dropVersion, 1)
+  const practice = new Game(5, players.slice(0, 1), map)
+  const builder = practice.s.ps[0]
+  assert(mod.exports.canBuild(placement(builder, 1), [builder], []))
+}
+console.log('All maps, chest IDs and practice spawn placement OK')

@@ -1,8 +1,12 @@
+import { finale } from './finale'
+import { maps } from './maps'
 import { scope } from './scope'
-import { editTarget, editor, applyEdit } from './edit'
+import { slots, inventory } from './bag'
+import { nearPiece, editTarget, editor, applyEdit } from './edit'
 import { ping, rescue } from './team'
 import { emoteNames as names } from './emotes'
-import { shop, profile, earn, weaponPicture } from './shop'
+import { operations } from './ops'
+import { battlePass, passXP, shop, profile, earn, weaponPicture } from './shop'
 import { axes, gliders } from './gear'
 import { lootView, colors } from './loot'
 import { guns, gunIds, itemName, types } from './weapons'
@@ -69,6 +73,7 @@ localStorage.sbName = me.name
 let friends = [],
   hero,
   party = [],
+  mapId = 0,
   mode = 0,
   state,
   sim,
@@ -112,6 +117,7 @@ function toast(s) {
 }
 function close() {
   ctl.cancel()
+  $('body').replaceChildren()
   $('modal').hidden = true
   if (state && state.win === -1) lock()
 }
@@ -169,6 +175,12 @@ function paint() {
   $('net').textContent = net.code
     ? '●　' + net.code + '　｜　' + party.length + ' 人'
     : '＋　オンラインプレイ'
+  $('island').textContent =
+    '◆　' +
+    maps[mapId].name +
+    '　／　' +
+    (mode === 4 ? 50 : maps[mapId].size * 2) +
+    ' m　›'
   $('mode').innerHTML =
     '<small>' +
     (isRoyale(mode) ? 'バトル・ロワイアル' : 'ゲームモード') +
@@ -202,7 +214,7 @@ function team(i) {
 function update() {
   if (net.host) {
     party[0] = { ...me, id: 'host' }
-    net.send({ type: 'room', party, mode })
+    net.send({ type: 'room', party, mode, mapId })
   } else net.send({ type: 'profile', ...me })
   paint()
 }
@@ -225,6 +237,10 @@ function change(id) {
     room()
 }
 function receive(m, id) {
+  if (m.type === 'ops') {
+    if (!net.host) ops(m)
+    return
+  }
   if (net.host) {
     if (m.type === 'edit' && sim && sim.s.win === -1) {
       const ok = applyEdit(sim, id, m.request)
@@ -266,6 +282,7 @@ function receive(m, id) {
     )
   if (m.type === 'room') {
     party = m.party
+    mapId = m.mapId
     mode = m.mode
     paint()
     if (
@@ -276,10 +293,12 @@ function receive(m, id) {
   }
   if (m.type === 'start' && m.s.ps.some((p) => p.id === net.id)) {
     me.e = 0
+    mapId = m.s.mapId
     mode = m.s.mode
     begin(m.s)
   }
   if (m.type === 'state' && state) {
+    if (!m.s.drops && state.drops) m.s.drops = state.drops
     state = m.s
     arena.sync(state.bs)
     effects(m.events)
@@ -364,21 +383,6 @@ $('profile').onclick = () => {
   item(
     '保存',
     () => {
-      if (el.value.trim().toLowerCase() === '/sky777') {
-        try {
-          earn(10000)
-          refreshWallet()
-          close()
-          sound('win')
-          toast(
-            '◈　+10,000 スカイコイン　／　残高 ' +
-              profile.coins.toLocaleString('ja-JP'),
-          )
-        } catch {
-          toast('コインを保存できませんでした')
-        }
-        return
-      }
       if (el.value.trim()) localStorage.sbName = me.name = el.value.trim()
       update()
       close()
@@ -387,6 +391,23 @@ $('profile').onclick = () => {
   )
 }
 const refreshWallet = shop({ modal, me, update, dress, sound, toast })
+let movie = null
+const ops = operations({
+  canPlayFinale: () => !state && !movie,
+  startFinale(at) {
+    close()
+    movie = finale(at, tone)
+  },
+  net,
+  modal,
+  close,
+  item,
+  toast,
+  refresh: refreshWallet,
+  tone,
+  players: () => party,
+})
+$('pass').onclick = () => battlePass(modal, item, refreshWallet, toast)
 function emotes() {
   modal('エモート')
   names.forEach((name, i) => {
@@ -407,6 +428,22 @@ function emotes() {
     })
 }
 $('dance').onclick = emotes
+$('island').onclick = () => {
+  if (!net.host) return toast('ホストがマップを選択します')
+  modal('マップ選択')
+  maps.forEach((m, i) =>
+    item(
+      m.name + '　' + 2 * m.size + ' m 四方　｜　' + m.detail,
+      () => {
+        mapId = i
+        update()
+        close()
+      },
+      i === mapId ? 'selected' : '',
+    ),
+  )
+  item('タイマンは全マップ共通の50 m四方の決闘場です。')
+}
 $('mode').onclick = () => {
   if (!net.host) return toast('ホストがモードを選択します')
   modal('ゲームモード')
@@ -455,8 +492,15 @@ $('help').onclick = () => {
   )
   item('初期設定　WASD　移動　 /　Shift　ダッシュ　 /　Space　ジャンプ')
   item('マウス　視点　 /　左クリック　射撃・設置')
-  item('2〜7　武器　 /　R　リロード　 /　1　ツルハシ')
-  item('Q　壁　 /　E　床　 /　F　階段　 /　1〜7　建築解除')
+  item(
+    '2〜8　装備　 /　R　リロード　 /　1　ツルハシ　 /　' +
+      keyName('Tab') +
+      '　持ち物を整理',
+  )
+  item('Q　壁　 /　E　床　 /　F　階段　 /　武器かツルハシで建築解除')
+  item(
+    '編集では青いマスを射撃ボタンでなぞり、離して確定。照準ボタンで初期形状に戻せます。',
+  )
   item(
     keyName('KeyV') + '　建築編集　 /　' + keyName('KeyP') + '　チームのピン',
   )
@@ -506,9 +550,11 @@ function begin(s) {
   camDistance = 4
   aimLength = 15
   pickup = -1
+  dropVersion = -1
+  dropSync = 0
 
   if (state) home()
-  arena = new Arena(scene, mode === 4)
+  arena = new Arena(scene, mode === 4, mapId)
   if (net.host) {
     sim = new Game(mode, party, arena)
     s = sim.s
@@ -516,7 +562,7 @@ function begin(s) {
   }
   state = s
   fx.reset()
-  fx.title('SKYBREAK', modes[mode] + '　／　紅の浮島')
+  fx.title('SKYBREAK', modes[mode] + '　／　' + maps[mapId].name)
   sound('start')
   friends.forEach((o) => (o.visible = false))
   hero.visible = false
@@ -528,12 +574,16 @@ function begin(s) {
   lights[2].intensity = 0.56
   lights[0].intensity = 3.1
   scene.background = new T.Color(0x87d6ff)
-  scene.fog = new T.FogExp2(0xc4d4ff, 0.012)
+  scene.fog = new T.FogExp2(
+    [0xc4d4ff, 0xffd7a3, 0xb5eaff][mapId],
+    mode === 4 ? 0.012 : 0.007,
+  )
   camera.fov = 71
   camera.updateProjectionMatrix()
   if (net.host) lock()
 }
 function home() {
+  endEdit()
   scope(0)
   clearPins()
   loot.reset()
@@ -573,20 +623,41 @@ function leave() {
   home()
   update()
 }
+let editing = null
+function endEdit(request) {
+  editing?.dispose()
+  editing = null
+  fireUntil = 0
+  ctl.clear()
+  if (!request || !playing()) return
+  if (!net.host) return net.send({ type: 'edit', request })
+  if (!applyEdit(sim, net.id, request))
+    toast('全マスの削除や、プレイヤーに重なる編集はできません')
+  else tone(890)
+}
 function edit() {
   const p = self()
   if (!p.hp || p.gliding || p.down) return
-  const b = editTarget(p, state.bs, d.yaw, d.pitch)
+  const dir = camera.getWorldDirection(new V())
+  const direct = state.bs[arena.ray(camera.position, dir, 11).idx]
+  const b =
+    direct && nearPiece(p, direct) && direct.team === p.team
+      ? direct
+      : editTarget(p, state.bs, d.yaw, d.pitch)
   if (!b) return toast('近くの自分か味方の建築に向いてください')
-  editor(b, p, modal, item, (request) => {
-    if (!state || state.win !== -1) return
-    if (net.host) {
-      if (!applyEdit(sim, net.id, request))
-        return toast('全マスの削除や、プレイヤーに重なる編集はできません')
-      toast('編集しました')
-    } else net.send({ type: 'edit', request })
-    close()
-  })
+  if (!$('modal').hidden) close()
+  editing = editor(b, scene, camera, endEdit)
+  fireUntil = 0
+  d.fire = false
+  d.e = 0
+}
+function bag() {
+  inventory(self(), modal, item, close)
+}
+function drink(p) {
+  d.drink++
+  if (!p.pots) toast('シールドポーションがありません')
+  else if (p.shield >= 50) toast('シールドは満タンです')
 }
 function mark() {
   const p = self()
@@ -595,8 +666,10 @@ function mark() {
   tone(1150)
 }
 function pause() {
+  endEdit()
   modal('メニュー')
   item('試合に戻る', close, 'yellow')
+  item('持ち物', bag)
   item('建築編集', edit)
   item('ピンを置く', () => {
     mark()
@@ -627,7 +700,9 @@ ctl = controls({
   },
   action: (k) => {
     if (!playing()) return
-    if (k === 'Escape') pause()
+    if (editing) return editing.action(k)
+    if (k === 'Tab') return bag()
+    if (k === 'Escape') return pause()
     if (k === 'KeyV') return edit()
     if (k === 'KeyP') return mark()
     if (k === 'KeyB') emotes()
@@ -641,22 +716,19 @@ ctl = controls({
         d.take++
       }
     }
-    if (k === 'KeyH') {
-      d.drink++
-      if (!p.pots) toast('シールドポーションがありません')
-      else if (p.shield >= 50) toast('シールドは満タンです')
-    }
+    if (k === 'KeyH') return drink(p)
     if (k === 'Prev' || k === 'Next') {
-      const slots = [2, ...gunIds.filter((i) => p.bag[i])]
+      const order = slots.filter((i) => i === 2 || p.bag[i])
       d.w =
-        slots[
-          (slots.indexOf(d.w) + (k === 'Next' ? 1 : -1) + slots.length) %
-            slots.length
+        order[
+          (order.indexOf(d.w) + (k === 'Next' ? 1 : -1) + order.length) %
+            order.length
         ]
       d.k = 0
     }
-    if (/^Digit[1-7]$/.test(k)) {
-      let w = [2, ...gunIds][Number(k.slice(5)) - 1]
+    if (/^Digit[1-8]$/.test(k)) {
+      let w = slots[Number(k.slice(5)) - 1]
+      if (w === 7) return drink(p)
       if (w !== 2 && !p.bag[w]) return toast('この武器はまだ持っていません')
       d.w = w
       d.k = 0
@@ -774,6 +846,10 @@ function match(dt, t) {
   d.reload = held('KeyR')
   d.fire = held('Fire') || performance.now() < fireUntil
   if (d.dx || d.dz || d.j || d.fire || d.open || p.drinking) d.e = 0
+  if (editing) {
+    d.fire = d.ads = d.open = d.j = d.reload = d.run = false
+    d.dx = d.dz = 0
+  }
   sync -= dt
   if (net.host) {
     sim.inputs.host = d
@@ -781,7 +857,18 @@ function match(dt, t) {
     out.push(...sim.events)
     effects(sim.events.splice(0))
     if (sync <= 0 || state.win !== -1) {
-      net.send({ type: 'state', s: state, events: out.splice(0) })
+      // Static chests only need a full update on a change or periodic resync.
+      let snapshot = state
+      if (state.drops) {
+        if (state.time < dropSync && dropVersion === state.dropVersion) {
+          snapshot = { ...state }
+          delete snapshot.drops
+        } else {
+          dropSync = state.time + 1
+          dropVersion = state.dropVersion
+        }
+      }
+      net.send({ type: 'state', s: snapshot, events: out.splice(0) })
       sync = 0.05
     }
   } else if (sync <= 0) {
@@ -844,7 +931,7 @@ function match(dt, t) {
     }
   }
   if (isRoyale(mode)) {
-    loot.update(state.drops, t)
+    loot.update(state.drops, t, focus)
     if (p.pickup != null && pickup !== p.pickup) {
       pickup = p.pickup
       if (p.pickType === 1 && d.w === 2) d.w = p.pickGun
@@ -921,12 +1008,25 @@ function match(dt, t) {
     models.get(focus.id).visible = false
   }
   arena.clearSight(camera.position, start)
+  if (editing) {
+    if (
+      !p.hp ||
+      p.down ||
+      state.win !== -1 ||
+      !state.bs.some((b) => b.uid === editing.uid && nearPiece(p, b))
+    )
+      endEdit()
+    else {
+      models.get(p.id).visible = false
+      editing.tick(held)
+    }
+  }
   if (camDistance < 1.25) models.get(focus.id).visible = false
   arena.storm.scale.set(state.r, 1, state.r)
   arena.storm.visible = mode !== 5
   const allowed = arena.ghostAt(
     { ...p, yaw: d.yaw },
-    p.hp && !p.gliding && !p.down ? d.k : 0,
+    !editing && p.hp && !p.gliding && !p.down ? d.k : 0,
     state.ps,
   )
   fx.track(state, p, dt)
@@ -952,6 +1052,16 @@ function match(dt, t) {
     const prize = 100 + 40 * p.kills + (state.win === p.team ? 200 : 0)
     try {
       earn(prize)
+      const xp = 60 + p.kills * 20 + (state.win === p.team ? 40 : 0)
+      const before = profile.xp1 || 0,
+        total = passXP(xp)
+      item(
+        'バトルパス　LV ' +
+          Math.floor(total / 100) +
+          '　／　+' +
+          (total - before) +
+          ' XP',
+      )
       refreshWallet()
       item(
         '◈　+' +
@@ -965,7 +1075,9 @@ function match(dt, t) {
     item('ロビーへ戻る', leave, 'yellow')
   }
 }
-let out = []
+let out = [],
+  dropVersion = -1,
+  dropSync = 0
 const pins = new Map()
 function clearPins() {
   pins.forEach((el) => el.remove())
@@ -1051,18 +1163,22 @@ function hud(p, f) {
     (touch || device.pad ? '' : keyName(key) + ' ') +
     name +
     '</b>'
-  const list = [2, ...gunIds]
+  const list = slots
     .map((w, i) =>
-      w !== 2 && !p.bag[w]
-        ? ''
-        : slot(
-            'Digit' + (i + 1),
-            w === 2 ? 'ツルハシ' : guns[w].short,
-            !d.k && p.w === w,
-            w === 2
-              ? '#b2deff'
-              : '#' + guns[w].color.toString(16).padStart(6, '0'),
-          ),
+      w === 7
+        ? battle
+          ? slot('Digit' + (i + 1), '盾 ×' + p.pots, !!p.drinking, '#30ecff')
+          : ''
+        : w !== 2 && !p.bag[w]
+          ? ''
+          : slot(
+              'Digit' + (i + 1),
+              w === 2 ? 'ツルハシ' : guns[w].short,
+              !d.k && p.w === w,
+              w === 2
+                ? '#b2deff'
+                : '#' + guns[w].color.toString(16).padStart(6, '0'),
+            ),
     )
     .join('')
   let equipment =
@@ -1078,7 +1194,6 @@ function hud(p, f) {
             : p.mag[p.w] + ' / ' + (battle ? p.reserve[spec.kind] : '∞'))) +
     '<br>' +
     list +
-    (battle ? slot('KeyH', '盾 ×' + p.pots, !!p.drinking, '#30ecff') : '') +
     '<span class="buildbar">' +
     ['壁', '床', '階段']
       .map((name, i) => slot(['KeyQ', 'KeyE', 'KeyF'][i], name, d.k === i + 1))
@@ -1088,8 +1203,8 @@ function hud(p, f) {
     $('guns').dataset.current = equipment
     $('guns').innerHTML = equipment
     for (const b of $('guns').querySelectorAll('b[data-slot^="Digit"]')) {
-      let i = gunIds[Number(b.dataset.slot.slice(5)) - 2]
-      if (i === undefined) continue
+      let i = slots[Number(b.dataset.slot.slice(5)) - 1]
+      if (i === 2 || i === 7) continue
       let img = new Image()
       img.src = weaponPicture(i)
       img.alt = ''
@@ -1105,6 +1220,7 @@ function hud(p, f) {
         : !touch && !device.pad && !document.pointerLockElement
           ? 'クリックで操作開始'
           : ''
+  $('bag').textContent = touch ? '持ち物' : keyName('Tab') + ' 持ち物'
   $('hint').textContent = device.pad
     ? '左右スティック　移動 / 視点　　Menu　設定'
     : keyName('Space') +
@@ -1180,6 +1296,10 @@ function frame(ms) {
   let t = ms * 0.001,
     dt = Math.min(0.05, t - last)
   last = t
+  if (movie) {
+    if (movie(renderer, !!state)) return
+    movie = null
+  }
   device = ctl.poll(dt)
   if (!state) {
     camera.position.set(0, 1.28, 5.34)

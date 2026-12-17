@@ -111,63 +111,152 @@ export function applyEdit(game, id, request) {
   game.arena.sync(s.bs)
   return true
 }
-export function editor(b, p, modal, item, done) {
-  modal(['', '壁を編集', '床を編集', '階段を編集'][b.k])
-  let mask = b.k === 3 ? b.r : b.mask || 0
-  const n = b.k === 1 ? 3 : 2
-  const grid = document.createElement('div')
-  grid.className = 'editGrid'
-  grid.style.gridTemplateColumns = 'repeat(' + n + ',1fr)'
-  item(
-    b.k === 3
-      ? '上り方向を選択してください。'
-      : '開けたいマスを選んで確定します。黄色のマスが開きます。',
+// Keep the grid independent of the solid mesh, including cells already cut out.
+export function editor(b, scene, camera, done) {
+  const root = new T.Group(),
+    cells = [],
+    ray = new T.Raycaster(),
+    wall = b.k === 1,
+    ramp = b.k === 3
+  root.position.set(b.x, b.y + (wall ? 1.5 : ramp ? 1.5 : 0.05), b.z)
+  root.rotation.set(
+    wall ? 0 : ramp ? -Math.PI / 2 + 0.6435011 : -Math.PI / 2,
+    (b.r * Math.PI) / 2,
+    0,
+    'YXZ',
   )
-  document.getElementById('body').append(grid)
-  let flip = b.k === 1 && [p.z - b.z, p.x - b.x, b.z - p.z, b.x - p.x][b.r] < 0
-  function paint() {
-    for (let el of grid.children) {
-      const i = +el.dataset.index,
-        on = b.k === 3 ? mask === i : !!(mask & (1 << i))
-      el.className = on ? 'cut' : ''
-      el.textContent =
-        b.k === 3 ? ['北 ↑', '西 ←', '南 ↓', '東 →'][i] : on ? '✕' : ''
-      el.setAttribute('aria-pressed', String(on))
-    }
+  scene.add(root)
+  const n = wall ? 3 : 2,
+    levels = wall ? [1.5, 0.7, -0.5, -1.5] : ramp ? [2.5, 0, -2.5] : [2, 0, -2]
+  for (let i = 0; i < n * n; i++) {
+    const row = Math.floor(i / n),
+      hi = levels[row],
+      lo = levels[row + 1]
+    const tile = new T.Mesh(
+      new T.PlaneGeometry(4 / n - 0.035, hi - lo - 0.035),
+      new T.MeshBasicMaterial({
+        transparent: true,
+        side: T.DoubleSide,
+        depthTest: false,
+        depthWrite: false,
+      }),
+    )
+    tile.position.set((((i % n) + 0.5) * 4) / n - 2, (hi + lo) / 2, 0)
+    tile.renderOrder = 500
+    cells.push(tile)
+    root.add(tile)
   }
-  for (let j = 0; j < n * n; j++) {
-    const i = flip ? j - (j % n) + n - 1 - (j % n) : j
-    let el = document.createElement('button')
-    el.dataset.index = i
-    el.setAttribute('aria-label', 'マス ' + (j + 1))
-    el.onclick = () => {
-      mask = b.k === 3 ? i : mask ^ (1 << i)
-      paint()
-    }
-    grid.append(el)
+  root.updateMatrixWorld()
+  let mask = ramp ? b.r : b.mask || 0,
+    drag = false,
+    cut = false,
+    pointer
+  const hud = document.getElementById('hud'),
+    label = document.createElement('div')
+  label.id = 'editHelp'
+  label.textContent = ramp
+    ? '選択で90°回転　／　照準でリセット'
+    : 'なぞって離すと確定　／　照準でリセット'
+  hud.append(label)
+  hud.classList.add('editing')
+  function hit(x = 0, y = 0) {
+    camera.updateMatrixWorld()
+    ray.setFromCamera({ x, y }, camera)
+    const local = ray.ray
+      .clone()
+      .applyMatrix4(root.matrixWorld.clone().invert())
+    const point = local.intersectPlane(
+      new T.Plane(new T.Vector3(0, 0, 1)),
+      new T.Vector3(),
+    )
+    if (
+      !point ||
+      Math.abs(point.x) > 2.05 ||
+      Math.abs(point.y) > levels[0] + 0.05
+    )
+      return -1
+    const row = wall
+      ? point.y > 0.7
+        ? 0
+        : point.y > -0.5
+          ? 1
+          : 2
+      : point.y > 0
+        ? 0
+        : 1
+    const col = wall
+      ? Math.abs(point.x) < 0.7
+        ? 1
+        : point.x < 0
+          ? 0
+          : 2
+      : point.x < 0
+        ? 0
+        : 1
+    return row * n + col
   }
-  paint()
-  if (b.k === 1) {
-    let row = document.createElement('div')
-    row.className = 'patterns'
-    for (let [label, code] of [
-      ['窓', 16],
-      ['出入口', 144],
-      ['アーチ', 504],
-    ]) {
-      let btn = document.createElement('button')
-      btn.textContent = label
-      btn.onclick = () => {
-        mask = code
-        paint()
-      }
-      row.append(btn)
-    }
-    document.getElementById('body').append(row)
+  function paint(i) {
+    if (drag && i >= 0 && !ramp) mask = cut ? mask | (1 << i) : mask & ~(1 << i)
+    cells.forEach((tile, j) => {
+      const removed = !ramp && mask & (1 << j)
+      tile.material.color.set(
+        removed ? 0xffbf42 : j === i ? 0xb6fcff : 0x039dff,
+      )
+      tile.material.opacity = j === i ? 0.75 : removed ? 0.36 : 0.69
+    })
   }
-  item('元に戻す', () => {
-    mask = b.k === 3 ? b.initial : 0
-    paint()
-  })
-  item('確定', () => done({ uid: b.uid, mask }), 'yellow')
+  function start(i) {
+    if (i < 0 && !ramp) return
+    drag = true
+    cut = !(mask & (1 << i))
+    if (ramp) mask = (mask + 1) % 4
+    paint(i)
+  }
+  function release() {
+    if (drag) done({ uid: b.uid, mask })
+  }
+  function touch(e) {
+    if (e.pointerType === 'mouse') return
+    const i = hit(
+      (e.clientX / innerWidth) * 2 - 1,
+      1 - (e.clientY / innerHeight) * 2,
+    )
+    if (e.type === 'pointerdown') {
+      if (pointer != null || i < 0 || e.target.closest('button')) return
+      pointer = e.pointerId
+      hud.setPointerCapture(pointer)
+      start(i)
+    }
+    if (pointer !== e.pointerId) return
+    e.preventDefault()
+    e.stopImmediatePropagation()
+    if (e.type === 'pointermove') paint(i)
+    if (e.type === 'pointerup') release()
+    if (e.type === 'pointercancel') done()
+  }
+  const events = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']
+  events.forEach((k) => hud.addEventListener(k, touch, true))
+  return {
+    uid: b.uid,
+    action(k) {
+      if (k === 'Fire') start(hit())
+      if (k === 'Aim') done({ uid: b.uid, mask: ramp ? b.initial : 0 })
+      if (k === 'KeyV' || k === 'Escape') done()
+    },
+    tick(held) {
+      if (pointer != null) return
+      paint(hit())
+      if (!held('Fire')) release()
+    },
+    dispose() {
+      events.forEach((k) => hud.removeEventListener(k, touch, true))
+      root.removeFromParent()
+      label.remove()
+      hud.classList.remove('editing')
+      cells.forEach((o) => {
+        o.geometry.dispose()
+        o.material.dispose()
+      })
+    },
+  }
 }

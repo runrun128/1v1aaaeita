@@ -130,10 +130,12 @@ function shape(b, o) {
   o.scale.set(4, b.k === 1 ? 3 : 0.14, b.k === 1 ? 0.16 : b.k === 2 ? 4 : 5)
   o.updateMatrixWorld()
 }
+import { maps } from './maps'
 export class Arena {
-  constructor(scene, duel) {
+  constructor(scene, duel, mapId = 0) {
+    this.mapId = mapId
     this.root = group(scene)
-    this.size = duel ? 25 : 54
+    this.size = duel ? 25 : maps[mapId].size
     this.obs = []
     this.builds = []
     this.parts = []
@@ -143,10 +145,10 @@ export class Arena {
     this.ghost.add(this.edges)
     this.ghost.renderOrder = 4
     this.edges.renderOrder = 5
-    let seed = 546,
+    let seed = 546 + mapId * 313,
       rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647
     let s = this.size,
-      floor = mesh(this.root, cube, meadow(s), 0, -0.55, 0)
+      floor = mesh(this.root, cube, meadow(s, mapId), 0, -0.55, 0)
     floor.scale.set(s * 2, 1.1, s * 2)
     floor.updateMatrixWorld()
     this.floor = floor
@@ -196,32 +198,75 @@ export class Arena {
     const red = 0xd73426,
       roof = 0x293457,
       bark = 0x593345
-    for (let i of [-1, 1]) {
-      let z = i * (duel ? 13 : 29)
-      for (let j of [-1, 1]) {
-        box(red, j * 3, 3, z, 0.55, 6, 0.55)
-        solid(j * 3, z, 0.55, 6, 0.55)
-        box(roof, j * 3, 0.6, z, 0.73, 1.2, 0.73)
-      }
-      box(red, 0, 5.8, z, 10, 0.52, 0.74)
-      box(roof, 0, 6.18, z, 10.6, 0.28, 0.86)
-      box(red, 0, 4.7, z, 8, 0.25, 0.34)
-      for (let j of [-1, 1]) {
-        let x = i * (duel ? 16 : 26),
-          z = j * (duel ? 16 : 23)
-        box(0xffdbad, x, 1.8, z, 7, 3.6, 7)
-        solid(x, z, 7, 3.6, 7)
-        for (let a of [-3.5, 3.5])
-          for (let b of [-3.5, 3.5]) box(red, x + a, 2, z + b, 0.36, 4, 0.36)
-        for (let k = 0; k < 3; k++) {
-          box(roof, x, 3.8 + k * 1.65, z, 9 - 2 * k, 0.33, 9 - 2 * k)
-          box(red, x, 4.5 + k * 1.65, z, 6 - 2 * k, 1.4, 6 - 2 * k)
-          box(0xffbd49, x, 4.55 + k * 1.65, z, 6.1 - 2 * k, 0.48, 6.1 - 2 * k)
+    if (mapId === 1) {
+      for (let side of [-1, 1])
+        for (let j = -4; j <= 4; j++) {
+          let x = side * (13 + Math.sin(j * 1.6) * 5),
+            z = j * 14
+          for (let outer of [false, true]) {
+            const a = outer ? x * 3.4 : x,
+              b = outer ? z + 5 : z,
+              h = 3 + rand() * 10,
+              w = 4 + rand() * 4
+            solid(a, b, w, h, 6)
+            for (let k = 0; k < 5; k++)
+              box(
+                [0x9d453b, 0xe6894c, 0xffb566, 0xc96742, 0xffce81][k],
+                a,
+                ((k + 0.5) * h) / 5,
+                b,
+                w + (k === 4 ? 0.5 : 0),
+                h / 5,
+                6,
+              )
+          }
         }
-        add(new T.ConeGeometry(1, 1, 4), roof, x, 9, z, 4, 2, 4, 0.785)
+    } else if (mapId === 2) {
+      for (let j = 0; j < 12; j++) {
+        let a = ((j + 0.5) * Math.PI) / 6,
+          x = Math.round(Math.cos(a) * 40),
+          z = Math.round(Math.sin(a) * 40)
+        for (let side of [-1, 1]) {
+          const u = x + (j % 2 ? side * 7 : 0),
+            v = z + (j % 2 ? 0 : side * 7),
+            h = side === 1 ? 6 : 3
+          solid(u, v, 9, h, 9)
+          box(0x365379, u, h / 2, v, 9, h, 9)
+          box(0x44deff, u, h - 0.9, v, 9.1, 0.6, 9.1)
+          box(0xf4fbff, u, h - 0.2, v, 9.4, 0.4, 9.4)
+          if (side === 1) {
+            box(0x203252, u, h + 2, v, 0.35, 4, 0.35)
+            add(new T.OctahedronGeometry(), 0x80ffff, u, h + 4, v, 1, 2, 1)
+          }
+        }
       }
-    }
-    for (let i = 0; i < (duel ? 34 : 140); i++) {
+    } else
+      for (let i of [-1, 1]) {
+        let z = i * (duel ? 13 : 29)
+        for (let j of [-1, 1]) {
+          box(red, j * 3, 3, z, 0.55, 6, 0.55)
+          solid(j * 3, z, 0.55, 6, 0.55)
+          box(roof, j * 3, 0.6, z, 0.73, 1.2, 0.73)
+        }
+        box(red, 0, 5.8, z, 10, 0.52, 0.74)
+        box(roof, 0, 6.18, z, 10.6, 0.28, 0.86)
+        box(red, 0, 4.7, z, 8, 0.25, 0.34)
+        for (let j of [-1, 1]) {
+          let x = i * (duel ? 16 : 26),
+            z = j * (duel ? 16 : 23)
+          box(0xffdbad, x, 1.8, z, 7, 3.6, 7)
+          solid(x, z, 7, 3.6, 7)
+          for (let a of [-3.5, 3.5])
+            for (let b of [-3.5, 3.5]) box(red, x + a, 2, z + b, 0.36, 4, 0.36)
+          for (let k = 0; k < 3; k++) {
+            box(roof, x, 3.8 + k * 1.65, z, 9 - 2 * k, 0.33, 9 - 2 * k)
+            box(red, x, 4.5 + k * 1.65, z, 6 - 2 * k, 1.4, 6 - 2 * k)
+            box(0xffbd49, x, 4.55 + k * 1.65, z, 6.1 - 2 * k, 0.48, 6.1 - 2 * k)
+          }
+          add(new T.ConeGeometry(1, 1, 4), roof, x, 9, z, 4, 2, 4, 0.785)
+        }
+      }
+    for (let i = 0; i < (duel ? 34 : Math.floor(s * 2.8)); i++) {
       let x = (rand() - 0.5) * (2 * s - 3),
         z = (rand() - 0.5) * (2 * s - 3)
       if (
@@ -235,17 +280,36 @@ export class Arena {
       if (i % 3 === 0) {
         box(bark, x, 2, z, 0.64, 4, 0.64)
         solid(x, z, 0.64, 4, 0.64)
-        for (let k = 0; k < 7; k++)
-          add(
-            new T.DodecahedronGeometry(1),
-            [0xf55999, 0xff98bc, 0xffbed5][k % 3],
-            x + rand() * 4 - 2,
-            4 + rand() * 2,
-            z + rand() * 4 - 2,
-            2,
-            1.45,
-            2,
-          )
+        if (mapId === 1) {
+          box(0x27957e, x, 2.25, z, 0.75, 4.5, 0.75)
+          for (let j of [-1, 1]) {
+            box(0x25866a, x + j * 0.6, 2 + j * 0.45, z, 1.2, 0.45, 0.48)
+            box(0x46ac77, x + j * 1.1, 2.6 + j * 0.45, z, 0.45, 1.5, 0.48)
+          }
+        } else if (mapId === 2) {
+          for (let j = 0; j < 4; j++)
+            add(
+              new T.ConeGeometry(1, 1, 8),
+              j % 2 ? 0xe2faff : 0x116073,
+              x,
+              3 + j,
+              z,
+              2 - 0.34 * j,
+              3,
+              2 - 0.34 * j,
+            )
+        } else
+          for (let k = 0; k < 7; k++)
+            add(
+              new T.DodecahedronGeometry(1),
+              [0xf55999, 0xff98bc, 0xffbed5][k % 3],
+              x + rand() * 4 - 2,
+              4 + rand() * 2,
+              z + rand() * 4 - 2,
+              2,
+              1.45,
+              2,
+            )
       } else {
         let h = i % 2 ? 1.3 : 2.3
         solid(x, z, 2.6, h, 2.6)
@@ -270,7 +334,7 @@ export class Arena {
         16,
       )
     }
-    tufts(this.root, s, rand)
+    if (!mapId) tufts(this.root, s, rand)
     for (let i = 0; i < 27; i++) {
       let a = i * 2.4
       for (let j = 0; j < 8; j++)

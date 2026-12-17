@@ -323,3 +323,88 @@ export function shop({ modal, me, update, dress, sound, toast }) {
   refresh()
   return refresh
 }
+
+function saveProfile(p) {
+  localStorage.setItem(key, JSON.stringify(p))
+  Object.assign(profile, p)
+}
+const rewards = [
+  150,
+  'axe1',
+  200,
+  'emote4',
+  250,
+  'wing1',
+  300,
+  'skin6',
+  400,
+  'skin7',
+]
+export function passXP(xp) {
+  const p = read()
+  p.xp1 = Math.min(1000, (p.xp1 || 0) + xp)
+  saveProfile(p)
+  return p.xp1
+}
+export function gift(id, amount) {
+  const p = read()
+  p.receipts ??= []
+  if (p.receipts.includes(id)) return false
+  p.receipts = [...p.receipts.slice(-127), id]
+  p.coins += amount
+  saveProfile(p)
+  return true
+}
+export function battlePass(modal, item, refresh, toast) {
+  refresh()
+  modal('バトルパス　／　星の裂け目')
+  const xp = profile.xp1 || 0
+  item('SEASON 01　　LV ' + Math.floor(xp / 100) + '　・　' + xp + ' / 1000 XP')
+  const gauge = document.createElement('progress')
+  gauge.max = 1000
+  gauge.value = xp
+  $('body').append(gauge)
+  item(
+    '試合終了で60 XP、撃破ごとに20 XP、勝利でさらに40 XP。100 XPごとに無料報酬を解放。',
+  )
+  const grid = document.createElement('div')
+  grid.id = 'rewards'
+  $('body').append(grid)
+  rewards.forEach((sku, i) => {
+    const reward = catalog.find((x) => x.sku === sku),
+      paid = profile.claimed1?.includes(i),
+      ready = xp >= 100 * (i + 1)
+    const el = document.createElement('button')
+    const label = reward ? reward.name : '◈ ' + sku
+    el.textContent = 'LV ' + (i + 1) + '　' + label
+    const icon = document.createElement('div')
+    if (reward) {
+      const img = new Image()
+      img.src = portrait(reward)
+      icon.append(img)
+    } else icon.textContent = '◈'
+    const status = document.createElement('small')
+    status.textContent = paid
+      ? '受取済み'
+      : ready
+        ? '報酬を受け取る'
+        : 100 * (i + 1) + ' XP'
+    el.prepend(icon)
+    el.append(status)
+    el.disabled = paid || !ready
+    el.onclick = () => {
+      const p = read()
+      if (!(p.xp1 >= 100 * (i + 1)) || p.claimed1?.includes(i)) return
+      p.claimed1 ??= []
+      p.claimed1.push(i)
+      if (!reward) p.coins += sku
+      else if (owned(p, reward)) p.coins += reward.price
+      else p.owned.push(sku)
+      saveProfile(p)
+      battlePass(modal, item, refresh, toast)
+      toast('LV ' + (i + 1) + ' の報酬を受け取りました')
+    }
+    grid.append(el)
+  })
+  item('所有済みのアイテムはショップ価格分のコインに変わります。')
+}

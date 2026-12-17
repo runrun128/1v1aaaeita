@@ -73,9 +73,10 @@ export function lootView(scene) {
     for (const o of pool.values()) scene.remove(o)
     pool.clear()
   }
-  function update(drops, t) {
+  function update(drops, t, focus) {
     const live = new Set()
     for (let d of drops) {
+      if ((d.x - focus.x) ** 2 + (d.z - focus.z) ** 2 > 65 ** 2) continue
       live.add(d.id)
       if (!pool.has(d.id)) {
         let g = new T.Group(),

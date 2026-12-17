@@ -12,12 +12,12 @@ const defaults = {
   Space: 'ジャンプ',
   Fire: '射撃・設置',
   Digit1: 'ツルハシ',
-  Digit2: 'アサルトライフル',
-  Digit3: 'ショットガン',
-  Digit4: 'SMG',
-  Digit5: 'スナイパー',
-  Digit6: 'ピストル',
-  Digit7: 'ヘビーライフル',
+  Digit2: 'スロット 2',
+  Digit3: 'スロット 3',
+  Digit4: 'スロット 4',
+  Digit5: 'スロット 5',
+  Digit6: 'スロット 6',
+  Digit7: 'スロット 7',
   KeyG: '宝箱を開く（長押し）',
   KeyT: '拾う',
   KeyH: 'シールドを飲む',
@@ -27,6 +27,8 @@ const defaults = {
   KeyF: '階段',
   KeyB: 'エモート',
   KeyV: '建築編集',
+  Digit8: 'スロット 8',
+  Tab: '持ち物',
   KeyP: 'ピン',
 }
 const buttons = {
@@ -241,7 +243,19 @@ export function controls({ modal, item, action, look, playing, back }) {
   }
   window.addEventListener('keydown', (e) => {
     if (wait && !wait.btn.isConnected) cancel()
-    if (e.repeat) return
+    if (
+      !wait &&
+      mapped(e.code) === 'Tab' &&
+      document.querySelector('#modal:not([hidden]) #slots')
+    ) {
+      e.preventDefault()
+      if (!e.repeat) back()
+      return
+    }
+    if (e.repeat) {
+      if (playing()) e.preventDefault()
+      return
+    }
     if (e.code === 'Escape') {
       if (wait) cancel()
       else back()

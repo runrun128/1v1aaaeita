@@ -22,8 +22,9 @@ export function targetItem(p, drops, arena) {
 }
 export function fillChests(s, arena) {
   s.drops = []
+  s.dropVersion = 0
   const order = [...gunIds]
-  for (let i = 0; i < 52; i++) {
+  for (let i = 0; i < arena.size; i++) {
     let x, z
     let start = s.ps[i]
     if (start) {
@@ -41,8 +42,8 @@ export function fillChests(s, arena) {
     } else {
       let tries = 0
       do {
-        x = Math.random() * 94 - 47
-        z = Math.random() * 94 - 47
+        x = (Math.random() * 2 - 1) * (arena.size - 4)
+        z = (Math.random() * 2 - 1) * (arena.size - 4)
         tries++
       } while (
         tries < 200 &&
@@ -61,6 +62,7 @@ export function fillChests(s, arena) {
   }
 }
 function open(s, o, arena, p) {
+  s.dropVersion++
   s.drops.splice(s.drops.indexOf(o), 1)
   for (let type = 1; type <= 3; type++) {
     let a = p.yaw + [0, 0.1, 1.88, -1.94][type],
@@ -82,7 +84,7 @@ function open(s, o, arena, p) {
       x,
       z,
       type,
-      id: 100 + o.id * 3 + type,
+      id: 1000 + o.id * 3 + type,
       gun: o.gun,
       amount: type === 2 ? guns[o.gun].capacity * 2 : 1,
       born: s.time,
@@ -146,6 +148,7 @@ export function supplies(s, p, d, arena, dt) {
   p.pickType = o.type
   p.pickGun = o.gun
   p.pickTime = s.time
+  s.dropVersion++
   s.drops.splice(s.drops.indexOf(o), 1)
 }
 export function botLoot(p, s, d, arena) {

@@ -1121,29 +1121,6 @@ article.boutique {
 #hud:has(#lens:not([hidden])) #aim:not(.hit) {
   display: none;
 }
-.editGrid {
-  display: grid;
-  gap: 6px;
-  max-width: 330px;
-  width: 100%;
-  margin: auto;
-}
-#body .editGrid button {
-  border: 2px solid #96eaff;
-  background: #1876c6;
-  height: clamp(45px, 10vh, 95px);
-  text-align: center;
-  font-size: 21px;
-}
-#body .editGrid button.cut {
-  background: #ffe239;
-  color: #0a1642;
-}
-.patterns {
-  display: flex;
-  justify-content: center;
-  gap: 6px;
-}
 #touch [data-key='KeyV'] {
   top: 30%;
   left: 3%;
@@ -1160,13 +1137,214 @@ article.boutique {
   text-align: center;
   font-size: 17px;
 }
-#body .editGrid button {
-  transition: none;
-}
+
 #hud:has(#lens:not([hidden])) #guns b:not(.on),
 #hud:has(#lens:not([hidden])) #hint {
   display: none;
 }
 .touch #hud:has(#lens:not([hidden])) #guns b:not(.on) {
   display: inline-block;
+}
+#island {
+  background: linear-gradient(115deg, #132b5b, #185181);
+  border: 1px solid #79eaff77;
+  text-align: left;
+  color: #c3faff;
+  font-size: clamp(12px, 1.05vw, 17px);
+  padding: 10px;
+}
+#pass {
+  color: #ffe969;
+}
+#bag {
+  position: absolute;
+  right: 2%;
+  top: calc(4% + 180px);
+  font-size: 12px;
+  padding: 8px;
+  z-index: 2;
+}
+#editHelp {
+  position: absolute;
+  top: 13%;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #051a49df;
+  border-bottom: 3px solid cyan;
+  padding: 9px 15px;
+  white-space: nowrap;
+  font-size: clamp(11px, 1.5vw, 16px);
+  pointer-events: none;
+}
+.editing #guns,
+.editing #hint,
+.editing #notice {
+  display: none;
+}
+#slots,
+#rewards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+#body #slots button,
+#body #rewards button {
+  text-align: center;
+  padding: 8px;
+  font-size: 14px;
+  background: linear-gradient(135deg, #1166a8, #163476);
+  border: 1px solid #44dcff75;
+}
+#body #slots .empty {
+  color: #b8c8e4;
+  background: #101d41;
+}
+#body #slots .chosen {
+  box-shadow: inset 0 0 0 3px #ffde36;
+}
+#slots div,
+#rewards div {
+  height: 50px;
+  font-size: 42px;
+  color: #8be9ff;
+}
+#slots img,
+#rewards img {
+  height: 100%;
+  pointer-events: none;
+}
+#body #rewards button {
+  background: linear-gradient(125deg, #7a459f, #204cc6);
+  border-color: #f9c256;
+}
+#body #rewards button:disabled {
+  filter: saturate(0.6);
+  border-color: #ffffff29;
+}
+#rewards div {
+  color: #ffdf68;
+  height: 76px;
+  font-size: 64px;
+}
+#rewards small {
+  margin: 6px auto;
+  color: #ffef97;
+}
+#body progress,
+#body select {
+  width: 100%;
+  accent-color: #ffe13d;
+}
+#body select {
+  padding: 12px;
+  border-radius: 8px;
+  font-size: 16px;
+}
+#eclipse {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 6;
+}
+#eclipse canvas {
+  width: 100%;
+  height: 100%;
+}
+#eclipse strong {
+  position: absolute;
+  top: 54%;
+  left: 50%;
+  transform: translate(-50%, -50%) skew(-8deg);
+  font-size: clamp(20px, 4vw, 84px);
+  letter-spacing: 0.16em;
+  text-shadow:
+    0 4px 14px #08193e,
+    0 0 40px #08ffff;
+  white-space: nowrap;
+}
+@media (max-width: 1250px) {
+  header button,
+  nav button {
+    padding: 9px 10px;
+  }
+  header,
+  nav {
+    gap: 4px;
+  }
+  nav {
+    margin: 0;
+  }
+}
+@media (max-width: 850px) {
+  header button,
+  nav button {
+    padding: 8px 5px;
+  }
+  #queue {
+    gap: 4px;
+  }
+  #bag {
+    top: 30%;
+  }
+}
+@media (orientation: portrait) {
+  #island {
+    grid-column: span 2;
+  }
+}
+@media (max-height: 580px) and (orientation: landscape) {
+  #queue {
+    bottom: 16%;
+    gap: 4px;
+  }
+  #brand h1 {
+    font-size: 4vw;
+  }
+  #brand {
+    top: 16%;
+  }
+  #mode,
+  #island {
+    padding: 6px;
+  }
+  #bag {
+    top: 3%;
+    right: 22%;
+  }
+}
+#finale {
+  position: fixed;
+  inset: 0;
+  z-index: 12;
+  background: linear-gradient(
+    #050a2380,
+    transparent 14%,
+    transparent 80%,
+    #07092696
+  );
+  text-shadow: 0 2px 12px #101532;
+}
+#finale small {
+  position: absolute;
+  left: 5%;
+  top: 6%;
+  letter-spacing: 0.3em;
+  color: white;
+}
+#finale b {
+  position: absolute;
+  bottom: 13%;
+  left: 0;
+  width: 100%;
+  text-align: center;
+  font-size: clamp(25px, 4vw, 74px);
+  letter-spacing: 0.32em;
+}
+#finale button {
+  position: absolute;
+  bottom: 4%;
+  right: 4%;
+  font-size: 12px;
+  background: #11183588;
+  border: 1px solid #fff6;
 }

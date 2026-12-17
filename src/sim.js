@@ -59,11 +59,19 @@ export class Game {
     this.pieceId = 0
     let size = lengths[mode],
       count = isRoyale(mode) ? capacity(mode) : mode === 4 ? 2 : members.length
-    this.s = { mode, ps: [], bs: [], time: 0, r: arena.size * 1.45, win: -1 }
+    this.s = {
+      mapId: arena.mapId,
+      mode,
+      ps: [],
+      bs: [],
+      time: 0,
+      r: arena.size * 1.45,
+      win: -1,
+    }
     for (let i = 0; i < count; i++) {
       let t = Math.floor(i / size),
         a = (t * Math.PI * 2) / (count / size) + (i % size) * 0.115,
-        r = arena.size * 0.76,
+        r = mode === 5 ? Math.round(arena.size * 0.19) * 4 : arena.size * 0.76,
         x = Math.sin(a) * r,
         z = Math.cos(a) * r
       for (
@@ -229,13 +237,21 @@ export class Game {
     let s = this.s
     s.time += dt
     if (isRoyale(s.mode)) {
-      const rings = [78, 45, 29, 16, 7, 2],
-        i = Math.min(4, Math.floor(s.time / 32)),
-        local = s.time - 32 * i
+      const radius = this.arena.size,
+        rings = [
+          radius * 1.45,
+          radius * 0.85,
+          radius * 0.52,
+          radius * 0.27,
+          9,
+          2,
+        ],
+        i = Math.min(4, Math.floor(s.time / 38)),
+        local = s.time - 38 * i
       s.phase = i + 1
       s.wait = Math.max(0, Math.ceil(14 - local))
       s.r =
-        rings[i] + (rings[i + 1] - rings[i]) * clamp((local - 14) / 18, 0, 1)
+        rings[i] + (rings[i + 1] - rings[i]) * clamp((local - 14) / 24, 0, 1)
     } else if (s.mode !== 5)
       s.r = Math.max(
         2,

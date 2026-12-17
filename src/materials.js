@@ -31,16 +31,17 @@ export function blocks(tint, rock) {
     roughness: rock ? 0.88 : 0.68,
   })
 }
-export function meadow(size) {
+export function meadow(size, biome) {
   const m = new T.MeshStandardMaterial({ map: grass, roughness: 0.96 })
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, {
+      biome: { value: biome },
       trail: { value: dirt },
       paving: { value: stone },
       sizeM: { value: size },
     })
     s.fragmentShader =
-      'uniform sampler2D trail,paving; uniform float sizeM;\n' +
+      'uniform sampler2D trail,paving; uniform float sizeM,biome;\n' +
       s.fragmentShader.replace(
         '#include <map_fragment>',
         `
@@ -57,6 +58,8 @@ export function meadow(size) {
  float plaza=length(p)+.24*wave;
  vec3 ground=mix(earth,meadow,smoothstep(1.6,2.4,path));
  ground=mix(ground,slab,1.-smoothstep(6.22,6.44,plaza));
+ if(biome > 1.5)ground=mix(slab*vec3(.43,.74,1.),vec3(.59,.79,.97)*(.76+.29*slab.b+.05*wave+.17*leaf.g),smoothstep(1.7,3.,path));
+ else if(biome>.5)ground=mix(earth*vec3(.86,.47,.35),vec3(1.,.53,.23)*(.52+.54*earth.r+.08*wave+.06*sin(.83*p.x+.23*p.y+wave)),smoothstep(1.,3.,path));
  diffuseColor.rgb*=ground*(.91+.09*sin(.29*p.x+.41*p.y));
  `,
       )
