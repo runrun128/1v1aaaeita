@@ -4,7 +4,7 @@ import { controls, touch, keyName } from './controls'
 import * as T from 'three'
 import { avatar, skins, mesh } from './model'
 import { Arena, direction, clamp, V } from './arena'
-import { modes, Game, empty, input, lengths } from './sim'
+import { modes, Game, empty, input, lengths, isRoyale, capacity } from './sim'
 import { network } from './net'
 const $ = (id) => document.getElementById(id),
   canvas = $('world'),
@@ -160,7 +160,10 @@ function paint() {
     ? '●　' + net.code + '　｜　' + party.length + ' 人'
     : '＋　オンラインプレイ'
   $('mode').innerHTML =
-    '<small>ゲームモード　 /　 変更</small><i>›</i>' + modes[mode]
+    '<small>' +
+    (isRoyale(mode) ? 'バトル・ロワイアル' : 'ゲームモード') +
+    '　 /　 変更</small><i>›</i>' +
+    modes[mode]
   $('play').innerHTML = net.host ? 'プレイ <i>▶</i>' : 'ホストを待機中'
   $('party').innerHTML =
     '<button aria-label="パーティーを開く">＋</button><span>' +
@@ -182,7 +185,7 @@ function paint() {
 function team(i) {
   return mode === 5
     ? '練習'
-    : mode === 4 || mode === 6 || !mode
+    : mode === 4 || !mode
       ? 'P' + (i + 1)
       : 'TEAM ' + (1 + Math.floor(i / lengths[mode]))
 }
@@ -368,27 +371,28 @@ $('dance').onclick = emotes
 $('mode').onclick = () => {
   if (!net.host) return toast('ホストがモードを選択します')
   modal('ゲームモード')
-  modes.forEach((m, i) =>
+  modes.forEach((m, i) => {
+    if (i === 0 || i === 4)
+      item(i === 0 ? 'バトル・ロワイアル' : 'タイマン・練習').className =
+        'modegroup'
+    const detail =
+      i === 0
+        ? '16人の個人戦'
+        : isRoyale(i)
+          ? lengths[i] + '人 × ' + capacity(i) / lengths[i] + 'チーム'
+          : i === 4
+            ? '1 vs 1'
+            : '資材無制限・ダメージなし'
     item(
-      m +
-        '　｜　' +
-        [
-          '全員が敵',
-          '2人チーム',
-          '3人チーム',
-          '4人チーム',
-          '1 vs 1',
-          '無制限・ダメージなし',
-          '16人・降下と物資',
-        ][i],
+      m + '　｜　' + detail,
       () => {
         mode = i
         update()
         close()
       },
       i === mode ? 'selected' : '',
-    ),
-  )
+    )
+  })
   item('チーム戦はロビーのフレンド優先。残りはBOTが参加します。')
 }
 $('help').onclick = () => {
@@ -399,7 +403,7 @@ $('help').onclick = () => {
   )
   item('C しゃがみ切替　 /　右クリック 長押しで狙う')
   item(
-    'バトルロイヤルは16人個人戦。降下中も移動できます。青は回復、金は武器強化、緑は木材。接近で自動取得。',
+    'ソロからスクワッドまではバトル・ロワイアルです。降下中も移動できます。青は回復、金は武器強化、緑は木材。接近で自動取得。',
   )
   item('初期設定　WASD　移動　 /　Shift　ダッシュ　 /　Space　ジャンプ')
   item('マウス　視点　 /　左クリック　射撃・設置')
@@ -715,7 +719,7 @@ function match(dt, t) {
       o.flash.scale.setScalar((q.w ? 1.05 : 0.77) * o.userData.kick)
     }
   }
-  if (mode === 6) {
+  if (isRoyale(mode)) {
     loot.update(state.drops, t)
     if (p.pickup != null && pickup !== p.pickup) {
       pickup = p.pickup
@@ -808,19 +812,24 @@ function hud(p, f) {
   ]
     .filter(Boolean)
     .join('　')
-  $('zone').textContent =
-    mode === 6
-      ? 'STORM  ' +
-        state.phase +
-        '/5\n' +
-        (state.wait ? '縮小まで ' + state.wait + ' 秒' : '縮小中')
-      : ''
+  $('zone').textContent = isRoyale(mode)
+    ? 'STORM  ' +
+      state.phase +
+      '/5\n' +
+      (state.wait ? '縮小まで ' + state.wait + ' 秒' : '縮小中')
+    : ''
 
   $('stats').textContent =
     modes[mode] +
     '　 残り ' +
     state.ps.filter((q) => q.hp).length +
-    ' 人　 ✦ ' +
+    ' 人' +
+    (isRoyale(mode) && mode > 0
+      ? ' ／ ' +
+        new Set(state.ps.filter((q) => q.hp).map((q) => q.team)).size +
+        ' 組'
+      : '') +
+    '　 ✦ ' +
     p.kills
   $('health').innerHTML = [
     ['#39cdff', Math.max(0, p.hp - 100), 50],
@@ -899,9 +908,10 @@ function hud(p, f) {
   }
   dot(0, 0, Math.min(90, state.r * scale), '#357476')
   for (let o of arena.obs) dot(o.x, o.z, o.w * scale, '#1b3849')
-  if (mode === 6) for (let o of state.drops) dot(o.x, o.z, 1.9, colors[o.type])
+  if (isRoyale(mode))
+    for (let o of state.drops) dot(o.x, o.z, 1.9, colors[o.type])
   for (let q of state.ps)
-    if (q.hp && (mode !== 6 || q === p))
+    if (q.hp && (!isRoyale(mode) || q.team === p.team))
       dot(
         q.x,
         q.z,

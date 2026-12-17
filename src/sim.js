@@ -6,10 +6,11 @@ export const modes = [
     'スクワッド',
     'タイマン',
     '建築練習',
-    'バトルロイヤル',
   ],
   ammo = [30, 6],
-  lengths = [1, 2, 3, 4, 1, 1, 1]
+  lengths = [1, 2, 3, 4, 1, 1]
+export const isRoyale = (mode) => mode >= 0 && mode <= 3
+export const capacity = (mode) => Math.floor(16 / lengths[mode]) * lengths[mode]
 export const empty = () => ({
   dx: 0,
   dz: 0,
@@ -44,14 +45,7 @@ export class Game {
     this.inputs = Object.create(null)
     this.events = []
     let size = lengths[mode],
-      count =
-        mode === 6
-          ? 16
-          : mode === 4
-            ? 2
-            : mode === 5
-              ? members.length
-              : Math.ceil(Math.max(8, members.length) / size) * size
+      count = isRoyale(mode) ? capacity(mode) : mode === 4 ? 2 : members.length
     this.s = { mode, ps: [], bs: [], time: 0, r: arena.size * 1.45, win: -1 }
     for (let i = 0; i < count; i++) {
       let t = Math.floor(i / size),
@@ -80,16 +74,16 @@ export class Game {
         team: t,
         x,
         z,
-        y: mode === 6 ? 28 : 0,
-        gliding: mode === 6,
+        y: isRoyale(mode) ? 28 : 0,
+        gliding: isRoyale(mode),
         boost: false,
         crouch: false,
         running: false,
         yaw: a,
         pitch: 0,
         v: 0,
-        g: mode !== 6,
-        hp: mode === 6 ? 100 : 150,
+        g: !isRoyale(mode),
+        hp: isRoyale(mode) ? 100 : 150,
         kills: 0,
         mag: [...ammo],
         w: 0,
@@ -102,7 +96,7 @@ export class Game {
       this.s.ps.push(p)
       this.inputs[p.id] = { ...empty(), yaw: a }
     }
-    if (mode === 6) {
+    if (isRoyale(mode)) {
       const drops = (this.s.drops = [])
       for (let i = 0; i < 52; i++) {
         let x, z
@@ -173,7 +167,7 @@ export class Game {
   step(dt) {
     let s = this.s
     s.time += dt
-    if (s.mode === 6) {
+    if (isRoyale(s.mode)) {
       const rings = [78, 45, 29, 16, 7, 2],
         i = Math.min(4, Math.floor(s.time / 32)),
         local = s.time - 32 * i
@@ -202,7 +196,7 @@ export class Game {
         d.pitch = Math.atan2(q.y - p.y - 0.2, l)
         d.dz = l > 11 ? 1 : 0.08
         d.dx = Math.sin(a * 0.7) * 0.68
-        d.fire = l < 37 && s.time > (s.mode === 6 ? 10 : 3)
+        d.fire = l < 37 && s.time > (isRoyale(s.mode) ? 10 : 3)
         d.j = Math.random() < 0.009
         if (Math.hypot(p.x, p.z) > s.r - 3) {
           d.yaw = Math.atan2(p.x, p.z)
@@ -241,7 +235,7 @@ export class Game {
         if (!p.g) continue
         p.gliding = false
       }
-      if (s.mode === 6 && p.y < 1.7) {
+      if (isRoyale(s.mode) && p.y < 1.7) {
         let idx = s.drops.findIndex(
           (o) =>
             dist(o, p) < 1.65 &&
@@ -288,7 +282,10 @@ export class Game {
       }
     }
     let teams = new Set(s.ps.filter((p) => p.hp).map((p) => p.team))
-    if (s.mode !== 5 && (teams.size <= 1 || !s.ps.some((p) => !p.bot && p.hp)))
+    if (
+      s.mode !== 5 &&
+      (teams.size <= 1 || !s.ps.some((p) => !p.bot && teams.has(p.team)))
+    )
       s.win = teams.size === 1 ? [...teams][0] : -2
   }
 }

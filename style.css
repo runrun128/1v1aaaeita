@@ -760,3 +760,10 @@ body:is(.victory, .defeat) #vfx {
     padding: 8px 4px;
   }
 }
+#body .modegroup {
+  color: #84eeff;
+  letter-spacing: 0.1em;
+  font-weight: 900;
+  border-bottom: 1px solid #6479b6;
+  padding-bottom: 5px;
+}

@@ -22,6 +22,19 @@ arena.obs = []
 const players = Array.from({ length: 8 }, (_, i) => ({ id: 'p' + i }))
 for (let mode = 0; mode < 4; mode++) {
   let game = new Game(mode, players, arena)
+  assert.equal(game.s.ps.length, [16, 16, 15, 16][mode])
+  assert(game.s.ps.every((p) => p.gliding && p.y === 28))
+  assert.equal(game.s.drops.length, 52)
+  for (let i = 0; i < 160; i++) game.step(0.05)
+  assert(game.s.ps.every((p) => !p.gliding))
+  assert.equal(game.s.phase, 1)
+  game.s.time = 39
+  game.step(0.05)
+  assert.equal(game.s.phase, 2)
+  for (const p of game.s.ps) if (p.team !== 0) p.hp = 0
+  game.step(0.05)
+  assert.equal(game.s.win, 0)
+
   assert.deepEqual(
     game.s.ps.slice(0, 8).map((p) => p.team),
     players.map((_, i) => Math.floor(i / (mode + 1))),
@@ -71,7 +84,7 @@ assert.equal(enemy.hp, 150)
 enemy.crouch = false
 duck.shoot(shooter)
 assert(enemy.hp < 150)
-let royale = new Game(6, players.slice(0, 2), arena)
+let royale = new Game(0, players.slice(0, 2), arena)
 assert.equal(royale.s.ps.length, 16)
 assert.equal(royale.s.drops.length, 52)
 for (let i = 0; i < 160; i++) royale.step(0.05)
@@ -113,3 +126,12 @@ for (let yaw of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
   assert(Math.hypot(p.x, p.z) < 1.1)
 }
 console.log('Four directions, self and friend wall protection, free retreat OK')
+
+const team = new Game(1, players.slice(0, 1), arena)
+team.s.ps[0].hp = 0
+team.step(0.05)
+assert.equal(team.s.win, -1)
+team.s.ps[1].hp = 0
+team.step(0.05)
+assert.equal(team.s.win, -2)
+console.log('Solo, duo, trio, squad royale rules and team survival OK')
