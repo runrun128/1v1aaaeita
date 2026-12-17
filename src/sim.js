@@ -117,6 +117,7 @@ export class Game {
           head = point.y > 0.57
         }
       }
+    const before = target?.hp ?? 0
     if (target && s.mode !== 5) {
       target.hp = Math.max(
         0,
@@ -137,6 +138,8 @@ export class Game {
       origin.addScaledVector(dir, hit.dist).toArray(),
       target?.id,
       head,
+      Math.round(before - (target?.hp ?? 0)),
+      before > 100 && target?.hp <= 100,
     ])
   }
   step(dt) {

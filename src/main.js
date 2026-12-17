@@ -1,3 +1,4 @@
+import { visuals, playSound } from './fx'
 import { controls, touch, keyName } from './controls'
 import * as T from 'three'
 import { avatar, skins, mesh } from './model'
@@ -71,6 +72,13 @@ let friends = [],
   audio
 const net = network(receive, change, toast),
   names = ['停止', '手を振る', 'リズムダンス', 'スピン']
+function sound(name) {
+  if (!muted) {
+    audio ??= new AudioContext()
+    playSound(audio, name)
+  }
+}
+const fx = visuals(scene, camera, sound)
 function tone(f = 600, dur = 0.08, type = 'sine') {
   if (muted) return
   audio ??= new AudioContext()
@@ -422,6 +430,9 @@ function begin(s) {
     net.send({ type: 'start', s })
   }
   state = s
+  fx.reset()
+  fx.title('SKYBREAK', modes[mode] + '　／　紅の浮島')
+  sound('start')
   friends.forEach((o) => (o.visible = false))
   hero.visible = false
   d = { ...empty(), yaw: self().yaw, pitch: -0.09 }
@@ -438,6 +449,7 @@ function begin(s) {
   if (net.host) lock()
 }
 function home() {
+  fx.reset()
   out = []
   state = sim = null
   arena?.dispose()
@@ -497,6 +509,7 @@ ctl = controls({
     d.pitch = clamp(d.pitch - y, -1.3, 1.25)
   },
   action: (k) => {
+    if (!playing()) return
     if (k === 'Escape') pause()
     if (k === 'KeyB') emotes()
     if (k === 'Fire') fireUntil = performance.now() + 80
@@ -515,7 +528,17 @@ document.onpointerlockchange = () => {
 }
 const tracer = new T.LineBasicMaterial({ color: 0xffec73 })
 function effects(events) {
-  for (let [id, a, b, v, head] of events) {
+  for (let [id, a, b, v, head, damage, broken] of events) {
+    fx.shot(
+      state.ps.find((q) => q.id === id),
+      a,
+      b,
+      v,
+      head,
+      damage,
+      broken,
+      id === net.id,
+    )
     let line = new T.Line(
       new T.BufferGeometry().setFromPoints([new V(...a), new V(...b)]),
       tracer,
@@ -524,7 +547,6 @@ function effects(events) {
     line.life = 0.075
     traces.push(line)
     if (id === net.id) {
-      tone(150, 0.12, 'sawtooth')
       if (v) {
         $('aim').className = 'hit'
         setTimeout(() => ($('aim').className = ''), 130)
@@ -613,10 +635,12 @@ function match(dt, t) {
   arena.storm.scale.set(state.r, 1, state.r)
   arena.storm.visible = mode !== 5
   arena.ghostAt({ ...p, yaw: d.yaw }, p.hp ? d.k : 0)
+  fx.track(state, p, dt)
   hud(p, focus)
   if (state.win !== -1) {
     state.resultShown = true
-    modal(state.win === p.team ? 'VICTORY　勝利！' : '試合終了')
+    fx.finish(state.win === p.team)
+    modal(state.win === p.team ? '#1 VICTORY' : 'GAME OVER')
     item(
       '撃破数　' +
         p.kills +
@@ -625,7 +649,6 @@ function match(dt, t) {
         ' 秒',
     )
     item('ロビーへ戻る', leave, 'yellow')
-    tone(880, 0.65)
   }
 }
 let out = []
@@ -739,6 +762,7 @@ function frame(ms) {
     hero.pose(t, false, me.e, true)
     hero.rotation.y = me.e === 3 ? t * 6 : 0.08 * Math.sin(t)
   } else if (state.win === -1 || !state.resultShown) match(dt, t)
+  fx.draw(dt, t, !!state)
   renderer.render(scene, camera)
 }
 dress()
