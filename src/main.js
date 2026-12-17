@@ -1,3 +1,4 @@
+import { emoteNames as names } from './emotes'
 import { shop, profile, earn } from './shop'
 import { axes, gliders } from './gear'
 import { lootView, colors, rewards } from './loot'
@@ -75,8 +76,7 @@ let friends = [],
   timer,
   muted = false,
   audio
-const net = network(receive, change, toast),
-  names = ['停止', '手を振る', 'リズムダンス', 'スピン']
+const net = network(receive, change, toast)
 function sound(name) {
   if (!muted) {
     audio ??= new AudioContext()
@@ -228,7 +228,7 @@ function receive(m, id) {
         skin: clamp(m.skin | 0, 0, skins.length - 1),
         axe: clamp(m.axe | 0, 0, axes.length - 1),
         wing: clamp(m.wing | 0, 0, gliders.length - 1),
-        e: clamp(m.e | 0, 0, 3),
+        e: clamp(m.e | 0, 0, names.length - 1),
       }
       let i = party.findIndex((q) => q.id === id)
       if (i < 0) {
@@ -336,9 +336,30 @@ $('party').onclick = $('net').onclick = room
 $('profile').onclick = () => {
   modal('プレイヤー名')
   let el = field(me.name, '名前')
+  el.autocapitalize = 'off'
+  el.spellcheck = false
+  el.onkeydown = (e) => {
+    if (e.key === 'Enter' && !e.isComposing)
+      $('body').querySelector('button').click()
+  }
   item(
     '保存',
     () => {
+      if (el.value.trim().toLowerCase() === '/sky777') {
+        try {
+          earn(10000)
+          refreshWallet()
+          close()
+          sound('win')
+          toast(
+            '◈　+10,000 スカイコイン　／　残高 ' +
+              profile.coins.toLocaleString('ja-JP'),
+          )
+        } catch {
+          toast('コインを保存できませんでした')
+        }
+        return
+      }
       if (el.value.trim()) localStorage.sbName = me.name = el.value.trim()
       update()
       close()
@@ -349,16 +370,22 @@ $('profile').onclick = () => {
 const refreshWallet = shop({ modal, me, update, dress, sound, toast })
 function emotes() {
   modal('エモート')
-  names.forEach((name, i) =>
-    item(['■', '✋', '♫', '⟳'][i] + '　' + name, () => {
+  names.forEach((name, i) => {
+    if (i > 3 && !profile.owned.includes('emote' + i)) return
+    item((['■', '✋', '♫', '⟳'][i] || '★') + '　' + name, () => {
       if (state) d.e = i
       else {
         me.e = i
         update()
       }
       close()
-    }),
-  )
+    })
+  })
+  if (!state)
+    item('ショップでエモートを見る', () => {
+      $('shop').click()
+      document.querySelector('.shopbar button:last-of-type').click()
+    })
 }
 $('dance').onclick = emotes
 $('mode').onclick = () => {

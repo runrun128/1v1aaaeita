@@ -1,3 +1,4 @@
+import { emoteNames } from './emotes'
 import { V, clamp, direction, placement, canBuild } from './arena'
 export const modes = [
     'ソロ',
@@ -29,7 +30,7 @@ export function input(d) {
     pitch: num(d.pitch, -1.35, 1.35),
     w: d.w === 2 ? 2 : d.w === 1 ? 1 : 0,
     k: num(d.k, 0, 3) | 0,
-    e: num(d.e, 0, 3) | 0,
+    e: num(d.e, 0, emoteNames.length - 1) | 0,
     j: !!d.j,
     fire: !!d.fire,
     reload: !!d.reload,

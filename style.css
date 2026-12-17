@@ -985,3 +985,13 @@ article.boutique {
     font-size: 11px;
   }
 }
+.showcase canvas {
+  width: 100%;
+  height: auto;
+  max-height: 30vh;
+  object-fit: contain;
+  filter: drop-shadow(0 8px 10px #00153788);
+}
+.shopbar {
+  flex-wrap: wrap;
+}

@@ -1,20 +1,34 @@
+import { emoteNames } from './emotes'
 import * as T from 'three'
 import { avatar, skins } from './model'
 import { gear, axes, gliders, palettes } from './gear'
-const names = { skin: 'スキン', axe: 'ツルハシ', wing: 'グライダー' },
-  sets = { skin: skins.map((s) => s[0]), axe: axes, wing: gliders }
+const names = {
+    skin: 'スキン',
+    axe: 'ツルハシ',
+    wing: 'グライダー',
+    emote: 'エモート',
+  },
+  sets = {
+    skin: skins.map((s) => s[0]),
+    axe: axes,
+    wing: gliders,
+    emote: emoteNames,
+  }
 const $ = (id) => document.getElementById(id),
   key = 'skybreak.collection.1'
 const catalog = Object.keys(names).flatMap((type) =>
   sets[type].map((name, id) => {
-    const n = type === 'skin' ? id - 5 : id
+    const n = type === 'skin' ? id - 5 : type === 'emote' ? id - 3 : id
     return {
       name,
       id,
       type,
       sku: type + id,
       price:
-        n <= 0 ? 0 : { skin: 650, axe: 250, wing: 400 }[type] + (n % 4) * 100,
+        n <= 0
+          ? 0
+          : { skin: 650, axe: 250, wing: 400, emote: 200 }[type] +
+            (n % 4) * 100,
       color: n <= 0 ? '63c9ff' : palettes[n][2],
     }
   }),
@@ -41,9 +55,41 @@ export function earn(coins) {
   Object.assign(profile, p)
 }
 const pictures = new Map()
-let renderer
+let renderer, previewFrame
+function preview(detail, x) {
+  const scene = new T.Scene(),
+    cam = new T.PerspectiveCamera(32, 1.2, 0.05, 20)
+  scene.add(new T.HemisphereLight(0xfffaff, 0xbcd9ff, 2))
+  const sun = new T.DirectionalLight(0xffe9cf, 2.4)
+  sun.position.set(3, 4, 4)
+  scene.add(sun)
+  const obj = avatar(profile.skin)
+  scene.add(obj)
+  cam.position.set(0.08, 1.13, 4.55)
+  cam.lookAt(0.08, 1.13, 0)
+  detail.append(renderer.domElement)
+  let last = -100
+  function tick(ms) {
+    if (
+      !detail.isConnected ||
+      $('modal').hidden ||
+      !detail.contains(renderer.domElement)
+    )
+      return
+    if (ms - last > 33) {
+      obj.pose(ms * 0.001, false, x.id, true)
+      obj.rotation.y = x.id === 3 ? ms * 0.006 : 0
+      renderer.render(scene, cam)
+      last = ms
+    }
+    previewFrame = requestAnimationFrame(tick)
+  }
+  previewFrame = requestAnimationFrame(tick)
+}
+
 function portrait(x) {
-  if (pictures.has(x.sku)) return pictures.get(x.sku)
+  const pic = x.type === 'emote' ? x.sku + '-' + profile.skin : x.sku
+  if (pictures.has(pic)) return pictures.get(pic)
   renderer ??= new T.WebGLRenderer({ antialias: true, alpha: true })
   renderer.setSize(360, 300)
   let scene = new T.Scene(),
@@ -53,7 +99,12 @@ function portrait(x) {
   light.position.set(3, 4, 4)
   scene.add(light)
   let obj
-  if (x.type === 'skin') {
+  if (x.type === 'emote') {
+    obj = avatar(profile.skin)
+    obj.pose(0.22, false, x.id, true)
+    cam.position.set(0.08, 1.13, 4.55)
+    cam.lookAt(0.08, 1.13, 0)
+  } else if (x.type === 'skin') {
     obj = avatar(x.id)
     obj.pose(0, false, 0, true)
     obj.rotation.y = 0.28
@@ -75,7 +126,7 @@ function portrait(x) {
   scene.add(obj)
   renderer.render(scene, cam)
   let url = renderer.domElement.toDataURL()
-  pictures.set(x.sku, url)
+  pictures.set(pic, url)
   return url
 }
 export function shop({ modal, me, update, dress, sound, toast }) {
@@ -131,9 +182,14 @@ export function shop({ modal, me, update, dress, sound, toast }) {
       'スカイコイン　試合完了 +100　／　撃破 +40　／　勝利 +200　　練習は対象外。残高と装備はこのブラウザに保存されます。'
     body.append(info)
     let products = catalog.filter(
-      (x) => x.type === category && (locker ? owned(profile, x) : x.price),
+      (x) =>
+        x.type === category &&
+        !(x.type === 'emote' && !x.id) &&
+        (locker ? owned(profile, x) : x.price),
     )
     function select(x) {
+      cancelAnimationFrame(previewFrame)
+      const dance = x.type === 'emote'
       chosen = x
       for (let b of grid.children)
         b.classList.toggle('chosen', b.dataset.item === x.sku)
@@ -142,21 +198,24 @@ export function shop({ modal, me, update, dress, sound, toast }) {
       let img = new Image()
       img.src = portrait(x)
       img.alt = x.name
-      detail.append(img)
+      if (dance) preview(detail, x)
+      else detail.append(img)
       let name = document.createElement('h3')
       name.textContent = x.name
       detail.append(name)
       const have = owned(profile, x),
-        using = profile[category] === x.id
+        using = !dance && profile[category] === x.id
       let action = button(
         detail,
         using
           ? '装備中'
           : have
-            ? '装備する'
+            ? dance
+              ? 'ロビーで使う'
+              : '装備する'
             : profile.coins < x.price
               ? '残高不足　◈ ' + x.price
-              : '購入して装備　◈ ' + x.price,
+              : (dance ? '購入して使う　◈ ' : '購入して装備　◈ ') + x.price,
         () => {
           let p = read()
           if (!owned(p, x)) {
@@ -164,13 +223,21 @@ export function shop({ modal, me, update, dress, sound, toast }) {
             p.coins -= x.price
             p.owned.push(x.sku)
           }
-          p[category] = x.id
+          if (!dance) p[category] = x.id
           try {
             localStorage.setItem(key, JSON.stringify(p))
           } catch {
             return toast('保存できませんでした')
           }
           Object.assign(profile, p)
+          if (dance) {
+            me.e = x.id
+            update()
+            sound('kill')
+            $('close').click()
+            toast(x.name + '　／　エモート一覧から使えます')
+            return
+          }
           me[category] = x.id
           dress()
           update()

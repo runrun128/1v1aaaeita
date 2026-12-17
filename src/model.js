@@ -1,3 +1,4 @@
+import { taunt } from './emotes'
 import { gear, palettes } from './gear'
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
@@ -419,6 +420,7 @@ export function avatar(id, axeId = 0, wingId = 0) {
       axe.rotation.set(0.87 + 1.04 * stroke, -0.28, 1.04 - 0.51 * stroke)
       body.rotation.y = 0.28 - 0.68 * stroke
     }
+    taunt(root, p.gliding ? 0 : e, t, lobby, body, head, a, b, l, r)
     root.rotation.z = spin ? 0.09 * Math.sin(t * 9) : 0
   }
   return root
