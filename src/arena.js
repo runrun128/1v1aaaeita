@@ -143,6 +143,7 @@ export class Arena {
       this.obs.push({
         x,
         z,
+        harvest: w === 0.64 || w === 2.6,
         w: w / 2,
         d: d / 2,
         h,
@@ -299,19 +300,26 @@ export class Arena {
     let ray = new T.Ray(origin, dir),
       point = new V(),
       dist = limit,
-      idx = -1
+      idx = -1,
+      resource = false
     for (let o of this.obs)
-      if (ray.intersectBox(o.box, point))
-        dist = Math.min(dist, origin.distanceTo(point))
+      if (ray.intersectBox(o.box, point)) {
+        let l = origin.distanceTo(point)
+        if (l < dist) {
+          dist = l
+          resource = !!o.harvest
+        }
+      }
     let hit = new T.Raycaster(origin, dir, 0, dist).intersectObjects(
       [this.floor, ...this.parts],
       false,
     )[0]
     if (hit) {
+      resource = false
       dist = hit.distance
       idx = this.parts.indexOf(hit.object)
     }
-    return { dist, idx }
+    return { dist, idx, resource }
   }
   move(p, dx, dz, dt) {
     // Separate any residual overlap before testing movement, so the player can always leave.

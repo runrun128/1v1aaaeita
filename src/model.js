@@ -1,3 +1,4 @@
+import { gear, palettes } from './gear'
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
@@ -8,6 +9,7 @@ export const skins = [
   ['雷神', 'ffc639', '982bff', '171e36', '55ffff'],
   ['氷牙', 'e8ffff', '009dff', '223a66', '29fddb'],
   ['翠嵐', '112e36', '6eff53', '182838', 'ffdb63'],
+  ...palettes.slice(1),
 ]
 export const group = (parent, x = 0, y = 0, z = 0) => {
   let o = new T.Group()
@@ -243,22 +245,86 @@ function template(id) {
     box(gun, dark, 0, 0.066, 0.07 + i * 0.041, 0.145, 0.05, 0.014)
   box(gun, gold, 0, 0.07, 0.39, 0.027, 0.061, 0.03)
   box(gun, grey, 0, 0, -0.346, 0.126, 0.184, 0.2)
-  const wings = group(root, 0, 2.59, 0)
-  for (const s of [-1, 1]) {
-    box(wings, red, s * 0.92, 0.09, 0, 1.95, 0.09, 0.84, -s * 0.19)
-    box(wings, gold, s * 0.94, 0.13, 0.39, 1.95, 0.07, 0.075, -s * 0.19)
-    box(wings, dark, s * 0.57, -0.51, 0, 0.04, 1.23, 0.04, -s * 0.23)
-    box(wings, white, s * 1.68, -0.03, 0, 0.15, 0.1, 0.86, -s * 0.19)
+  if (id >= 6) {
+    for (let sign of [-1, 1]) {
+      const kind = (id - 6) % 4
+      if (kind === 0) {
+        for (let j = 0; j < 3; j++)
+          part(
+            head,
+            j % 2 ? gold : red,
+            new T.ConeGeometry(0.061, 0.23 - 0.03 * j, 5),
+            sign * j * 0.071,
+            0.22,
+            0.1,
+            -sign * j * 0.21,
+          )
+        box(head, gold, 0, 0.15, 0.155, 0.32, 0.055, 0.044)
+      } else if (kind === 1) {
+        part(
+          head,
+          red,
+          new T.TorusGeometry(0.315, 0.02, 8, 36),
+          0,
+          0.37,
+          -0.02,
+          0,
+          1.42,
+        )
+        box(head, gold, sign * 0.209, 0.015, 0, 0.089, 0.144, 0.17)
+      } else if (kind === 2) {
+        part(
+          head,
+          gold,
+          new T.ConeGeometry(0.078, 0.37, 5),
+          sign * 0.21,
+          0.17,
+          0.108,
+          -sign * 0.68,
+        )
+        for (let j = 0; j < 3; j++)
+          box(
+            torso,
+            j % 2 ? gold : red,
+            sign * (0.33 + j * 0.034),
+            0.45 - j * 0.06,
+            0,
+            0.236,
+            0.066,
+            0.356,
+            -sign * 0.2,
+          )
+      } else {
+        part(head, black, new T.ConeGeometry(0.423, 0.178, 12), 0, 0.285, 0)
+        tube(head, gold, 0, 0.194, 0, 0.416, 0.415, 0.025, 1)
+      }
+      box(
+        torso,
+        white,
+        sign * 0.132,
+        0.34,
+        0.183,
+        0.144,
+        0.164,
+        0.034,
+        sign * 0.32,
+      )
+    }
   }
-  bake(wings)
-  wings.visible = false
   for (let p of [head, sword, scarf, gun, torso]) bake(p)
   return root
 }
-export function avatar(id) {
+export function avatar(id, axeId = 0, wingId = 0) {
   const root = (templates[id] ??= template(id)).clone(),
     [body, l, r] = root.children,
     [head, tail, gun, sword, a, b] = body.children
+  const wings = gear('wing', wingId),
+    axe = gear('axe', axeId)
+  root.add(wings)
+  wings.position.y = 2.59
+  a.add(axe)
+  axe.position.set(0, -0.585, 0.085)
+  axe.rotation.order = 'YXZ'
   root.muzzle = () => gun.localToWorld(new T.Vector3(0, 0, 0.56))
   let crouch = 0,
     cycle = 0
@@ -272,7 +338,6 @@ export function avatar(id) {
     dt = 0.016,
     kick = 0,
   ) => {
-    const wings = root.children[3]
     wings.visible = !!p.gliding
     crouch += ((p.crouch ? 1 : 0) - crouch) * (1 - Math.exp(-dt * 21))
     cycle += dt * (p.running ? 14 : p.crouch ? 7 : 10)
@@ -301,7 +366,9 @@ export function avatar(id) {
     )
     tail.rotation.z = 0.16 * Math.sin(3 * t)
     tail.rotation.y = 0.89 + 0.14 * wave
-    gun.visible = !lobby && !e && !p.gliding
+    const mining = p.w === 2 && !lobby && !e && !p.gliding
+    axe.visible = mining
+    gun.visible = !lobby && !e && !p.gliding && !mining
     gun.position.z = 0.58 - kick * 0.16
     gun.position.x = -0.315
     gun.rotation.x = -aim - lift + reload * 0.88 - body.rotation.x
@@ -341,6 +408,17 @@ export function avatar(id) {
             : -1.27 - aim - lift + reload * 0.67 - body.rotation.x
       o.rotation.y = !lobby && !e && i ? -0.89 : 0
     })
+    if (mining) {
+      let phase = 1 - Math.min(1, Math.max(0, p.cd / 0.52)),
+        stroke = Math.sin(phase * Math.PI) ** 2
+      a.rotation.x =
+        -1.06 - aim - 0.6 * Math.sin(phase * 2 * Math.PI) + stroke * 0.72
+      a.rotation.z = -0.35 + 0.31 * stroke
+      b.rotation.x = -0.43 - stroke * 0.75
+      b.rotation.y = -0.25
+      axe.rotation.set(0.87 + 1.04 * stroke, -0.28, 1.04 - 0.51 * stroke)
+      body.rotation.y = 0.28 - 0.68 * stroke
+    }
     root.rotation.z = spin ? 0.09 * Math.sin(t * 9) : 0
   }
   return root

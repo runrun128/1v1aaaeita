@@ -76,6 +76,27 @@ export function visuals(scene, camera, sound) {
   function note(p, text, color) {
     tags.push({ p: p.clone(), text, color, t: 0, x: rand() * 44 - 22 })
   }
+  function harvest(b, amount, victim, local) {
+    const pos = new T.Vector3(...b)
+    if (victim || amount)
+      spray(
+        pos,
+        25,
+        victim ? [0x32eeff, 0xffffff] : [0xffc370, 0xffe498, 0xad5125],
+        5,
+        13,
+        0.092,
+      )
+    if (local) {
+      sound(victim || amount ? 'chop' : 'swing')
+      if (amount)
+        note(
+          pos,
+          victim ? String(amount) : '木材 +' + amount,
+          victim ? '#fff' : '#ffed60',
+        )
+    }
+  }
   function shot(p, a, b, v, h, damage, broken, local) {
     let from = new T.Vector3(...a),
       to = new T.Vector3(...b)
@@ -284,7 +305,7 @@ export function visuals(scene, camera, sound) {
       g.restore()
     })
   }
-  return { draw, reset, shot, track, title, finish }
+  return { draw, reset, harvest, shot, track, title, finish }
 }
 
 export function playSound(ctx, name) {
@@ -320,7 +341,13 @@ export function playSound(ctx, name) {
     source.start(start)
     source.stop(start + span)
   }
-  if (name === 'fire' || name === 'boom') {
+  if (name === 'swing' || name === 'chop') {
+    synth(2600, 130, 0.28, 0.17, 'noise')
+    if (name === 'chop') {
+      synth(420, 54, 0.21, 0.28, 'triangle', 0.08)
+      synth(3300, 440, 0.14, 0.33, 'noise', 0.08)
+    }
+  } else if (name === 'fire' || name === 'boom') {
     let s = name === 'boom' ? 1.8 : 1
     synth(7200, 480, 0.068, 0.5, 'noise')
     synth(4200, 190, 0.35 * s, 0.44, 'noise')

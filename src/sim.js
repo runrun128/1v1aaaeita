@@ -27,7 +27,7 @@ export function input(d) {
     dz: num(d.dz, -1, 1),
     yaw: num(d.yaw, -1e6, 1e6),
     pitch: num(d.pitch, -1.35, 1.35),
-    w: d.w === 1 ? 1 : 0,
+    w: d.w === 2 ? 2 : d.w === 1 ? 1 : 0,
     k: num(d.k, 0, 3) | 0,
     e: num(d.e, 0, 3) | 0,
     j: !!d.j,
@@ -113,6 +113,55 @@ export class Game {
       }
       this.s.phase = 1
     }
+  }
+  harvest(p) {
+    const s = this.s,
+      dir = direction(p.yaw, clamp(p.pitch, -0.84, 0.84))
+    const origin = new V(p.x, p.y + (p.crouch ? 0.74 : 1.06), p.z)
+    const hit = this.arena.ray(origin, dir, 3.15)
+    let victim = null,
+      amount = 0
+    for (let q of s.ps) {
+      if (!q.hp || q.team === p.team || q.gliding || s.mode === 5) continue
+      const delta = new V(q.x, q.y + (q.crouch ? 0.7 : 1), q.z).sub(origin),
+        t = delta.dot(dir)
+      if (
+        t > 0 &&
+        t < hit.dist &&
+        delta.addScaledVector(dir, -t).length() < 0.98
+      ) {
+        victim = q
+        hit.dist = t
+      }
+    }
+    if (victim) {
+      amount = Math.min(35, victim.hp)
+      victim.hp -= amount
+      if (!victim.hp) p.kills++
+    } else if (hit.resource || hit.idx >= 0) {
+      if (hit.idx >= 0) {
+        const wall = s.bs[hit.idx]
+        wall.hp -= 75
+        if (wall.hp <= 0) {
+          s.bs.splice(hit.idx, 1)
+          this.arena.sync(s.bs)
+        }
+      }
+      if (s.mode !== 5) {
+        amount = Math.min(hit.idx >= 0 ? 1 : 5, 999 - p.mats)
+        p.mats += amount
+      }
+    }
+    this.events.push([
+      p.id,
+      origin.toArray(),
+      origin.addScaledVector(dir, hit.dist).toArray(),
+      victim?.id,
+      false,
+      Math.ceil(amount),
+      false,
+      true,
+    ])
   }
   shoot(p) {
     let s = this.s,
@@ -262,7 +311,12 @@ export class Game {
         p.re = Math.max(0, p.re - dt)
         if (!p.re) p.mag[p.w] = ammo[p.w]
       }
-      if (d.k && d.fire && p.cd <= 0 && p.mats) {
+      if (!d.k && p.w === 2) {
+        if (d.fire && p.cd <= 0 && !p.e) {
+          p.cd = 0.52
+          this.harvest(p)
+        }
+      } else if (d.k && d.fire && p.cd <= 0 && p.mats) {
         let b = placement(p, d.k, s.bs)
         if (canBuild(b, s.ps, s.bs)) {
           if (s.bs.length >= 260) s.bs.shift()

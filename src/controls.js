@@ -13,6 +13,7 @@ const defaults = {
   Fire: '射撃・設置',
   Digit1: 'ライフル',
   Digit2: 'ショットガン',
+  Digit3: 'ツルハシ',
   KeyR: 'リロード',
   KeyQ: '壁',
   KeyE: '床',
@@ -25,6 +26,7 @@ const buttons = {
   KeyB: 3,
   Digit1: 4,
   Digit2: 5,
+  Digit3: 12,
   Fire: 7,
   ShiftLeft: 10,
   KeyC: 11,
@@ -250,7 +252,11 @@ export function controls({ modal, item, action, look, playing, back }) {
     let el = e.target.closest('[data-key]'),
       slot = e.target.closest('#guns b')
     if (slot) {
-      action(['Digit1', 'Digit2', 'KeyQ', 'KeyE', 'KeyF'][+slot.dataset.slot])
+      action(
+        ['Digit1', 'Digit2', 'Digit3', 'KeyQ', 'KeyE', 'KeyF'][
+          +slot.dataset.slot
+        ],
+      )
       return
     }
     if (el) {

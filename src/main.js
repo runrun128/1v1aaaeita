@@ -1,3 +1,5 @@
+import { shop, profile, earn } from './shop'
+import { axes, gliders } from './gear'
 import { lootView, colors, rewards } from './loot'
 import { visuals, playSound } from './fx'
 import { controls, touch, keyName } from './controls'
@@ -52,7 +54,9 @@ for (let [x, y, z, c, i] of [
 let me = {
   name:
     localStorage.sbName || 'Player' + Math.floor(1000 + Math.random() * 9000),
-  skin: +localStorage.sbSkin || 0,
+  skin: profile.skin,
+  axe: profile.axe,
+  wing: profile.wing,
   e: 0,
 }
 localStorage.sbName = me.name
@@ -107,6 +111,7 @@ function close() {
   if (state && state.win === -1) lock()
 }
 function modal(title) {
+  document.querySelector('article').classList.remove('boutique')
   document.querySelector('article').scrollTop = 0
   ctl.clear()
   fireUntil = 0
@@ -134,7 +139,7 @@ function field(val, placeholder, max = 12) {
 }
 function dress() {
   hero?.removeFromParent()
-  hero = avatar(me.skin)
+  hero = avatar(me.skin, me.axe, me.wing)
   scene.add(hero)
   hero.visible = !state
 }
@@ -144,7 +149,7 @@ function paint() {
     .filter((p) => p.id !== net.id)
     .slice(0, 3)
     .map((p, i) => {
-      let o = avatar(p.skin)
+      let o = avatar(p.skin, p.axe, p.wing)
       o.userData.p = p
       o.position.set([1.34, -1.3, 2.29][i], 0.035, -1.15 - i * 0.17)
       o.scale.setScalar(0.84)
@@ -220,7 +225,9 @@ function receive(m, id) {
       let p = {
         id,
         name: String(m.name).slice(0, 12),
-        skin: clamp(m.skin | 0, 0, 5),
+        skin: clamp(m.skin | 0, 0, skins.length - 1),
+        axe: clamp(m.axe | 0, 0, axes.length - 1),
+        wing: clamp(m.wing | 0, 0, gliders.length - 1),
         e: clamp(m.e | 0, 0, 3),
       }
       let i = party.findIndex((q) => q.id === id)
@@ -339,21 +346,7 @@ $('profile').onclick = () => {
     'yellow',
   )
 }
-$('locker').onclick = () => {
-  modal('ロッカー')
-  skins.forEach(([name, w, c], i) => {
-    item(
-      '◆　' + name + (i === me.skin ? '　装備中' : ''),
-      () => {
-        localStorage.sbSkin = me.skin = i
-        dress()
-        update()
-        close()
-      },
-      i === me.skin ? 'selected' : '',
-    ).style.borderLeft = '12px solid #' + c
-  })
-}
+const refreshWallet = shop({ modal, me, update, dress, sound, toast })
 function emotes() {
   modal('エモート')
   names.forEach((name, i) =>
@@ -401,6 +394,7 @@ $('help').onclick = () => {
   item(
     'iPad は左スティックで移動、右側をドラッグで視点操作。下の装備をタップして射撃・設置します。⚙ で感度とキーを設定できます。',
   )
+  item('3 ツルハシ　 /　木・木箱・建築に近づいて攻撃すると木材を獲得できます。')
   item('C しゃがみ切替　 /　右クリック 長押しで狙う')
   item(
     'ソロからスクワッドまではバトル・ロワイアルです。降下中も移動できます。青は回復、金は武器強化、緑は木材。接近で自動取得。',
@@ -547,7 +541,7 @@ ctl = controls({
     if (k === 'KeyB') emotes()
     if (k === 'KeyC') d.crouch = !d.crouch
     if (k === 'Fire') fireUntil = performance.now() + 80
-    if (['Digit1', 'Digit2'].includes(k)) {
+    if (['Digit1', 'Digit2', 'Digit3'].includes(k)) {
       d.w = +k.at(-1) - 1
       d.k = 0
     }
@@ -595,7 +589,11 @@ const flashMat = new T.SpriteMaterial({
 })
 
 function effects(events) {
-  for (let [id, a, b, v, head, damage, broken] of events) {
+  for (let [id, a, b, v, head, damage, broken, melee] of events) {
+    if (melee) {
+      fx.harvest(b, damage, v, id === net.id)
+      continue
+    }
     let model = models.get(id)
     if (model) {
       model.userData.kick = 1.8
@@ -645,7 +643,7 @@ function match(dt, t) {
   d.dz = +held('KeyW') - held('KeyS') + z
   d.j = held('Space')
   if (d.j) d.crouch = false
-  d.ads = held('Aim') && !d.k && !p.gliding
+  d.ads = held('Aim') && d.w !== 2 && !d.k && !p.gliding
   d.run = held('ShiftLeft') || (touch && Math.hypot(x, z) > 0.94)
   d.reload = held('KeyR')
   d.fire = held('Fire') || performance.now() < fireUntil
@@ -678,7 +676,7 @@ function match(dt, t) {
   for (let q of state.ps) {
     let o = models.get(q.id)
     if (!o) {
-      o = avatar(q.skin)
+      o = avatar(q.skin, q.axe, q.wing)
       o.traverse((m) => (m.castShadow = true))
       models.set(q.id, o)
       scene.add(o)
@@ -795,6 +793,19 @@ function match(dt, t) {
         Math.floor(state.time) +
         ' 秒',
     )
+    const prize = 100 + 40 * p.kills + (state.win === p.team ? 200 : 0)
+    try {
+      earn(prize)
+      refreshWallet()
+      item(
+        '◈　+' +
+          prize +
+          ' スカイコイン　／　残高 ' +
+          profile.coins.toLocaleString('ja-JP'),
+      )
+    } catch {
+      item('報酬を端末に保存できませんでした')
+    }
     item('ロビーへ戻る', leave, 'yellow')
   }
 }
@@ -847,23 +858,27 @@ function hud(p, f) {
     )
     .join('')
   let equipment =
-    (d.k
-      ? '木材　' + (mode === 5 ? '∞' : p.mats)
-      : p.re
-        ? 'リロード中'
-        : p.mag[p.w] + ' / ∞') +
+    (d.w === 2 && !d.k
+      ? axes[p.axe || 0] + '　木材 ' + (mode === 5 ? '∞' : p.mats)
+      : d.k
+        ? '木材　' + (mode === 5 ? '∞' : p.mats)
+        : p.re
+          ? 'リロード中'
+          : p.mag[p.w] + ' / ∞') +
     '<br>' +
-    ['AR', 'SG', '壁', '床', '階段']
+    ['AR', 'SG', 'ツルハシ', '壁', '床', '階段']
       .map(
         (s, i) =>
           '<b data-slot="' +
           i +
           '" class="' +
-          (i === (d.k ? d.k + 1 : d.w) ? 'on' : '') +
+          (i === (d.k ? d.k + 2 : d.w) ? 'on' : '') +
           '">' +
           (touch || device.pad
             ? ''
-            : keyName(['Digit1', 'Digit2', 'KeyQ', 'KeyE', 'KeyF'][i]) + ' ') +
+            : keyName(
+                ['Digit1', 'Digit2', 'Digit3', 'KeyQ', 'KeyE', 'KeyF'][i],
+              ) + ' ') +
           s +
           '</b>',
       )
@@ -891,7 +906,9 @@ function hud(p, f) {
       ' エモート　 Esc メニュー'
   $('touch').querySelector('[data-key=Fire]').textContent = d.k
     ? '設置'
-    : '射撃'
+    : d.w === 2
+      ? '振る'
+      : '射撃'
   $('feed').textContent = state.ps
     .filter((q) => p.team === q.team)
     .map((q) => q.name + '　' + Math.ceil(q.hp))
