@@ -679,3 +679,84 @@ body:is(.victory, .defeat) #vfx {
     animation: none !important;
   }
 }
+#touch [data-key='KeyC'] {
+  left: 24%;
+  bottom: 16%;
+}
+#touch [data-key='Aim'] {
+  right: 13%;
+  bottom: 48%;
+}
+#hud #stance {
+  position: absolute;
+  bottom: 14%;
+  left: 3%;
+  color: #faffba;
+  font-size: 15px;
+}
+#hud #zone {
+  position: absolute;
+  top: 6%;
+  right: 22%;
+  font-size: 14px;
+  white-space: pre-line;
+  text-align: right;
+  color: #ffed91;
+}
+#guns b {
+  transition: background 0.12s;
+}
+#aim {
+  transition:
+    box-shadow 0.08s,
+    scale 0.1s;
+}
+#aim.burst {
+  scale: 1.55;
+}
+#aim.zoom {
+  scale: 0.72;
+}
+#aim.hit {
+  scale: 1.25;
+}
+@media (max-width: 1100px) {
+  #hud #zone {
+    top: 12%;
+    right: 24%;
+    font-size: 12px;
+  }
+}
+#body .saved {
+  position: fixed;
+  bottom: 4%;
+  left: 50%;
+  transform: translateX(-50%);
+  border-radius: 9px;
+  background: #004257;
+  color: #afffeb;
+  padding: 10px 22px;
+  box-shadow: 0 6px 25px #00123799;
+  pointer-events: none;
+}
+#settings {
+  white-space: nowrap;
+}
+#close {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+@media (max-width: 600px) {
+  #settings {
+    font-size: 11px;
+    padding: 7px 5px;
+  }
+  nav {
+    margin-left: 0;
+  }
+  nav button {
+    font-size: 11px;
+    padding: 8px 4px;
+  }
+}

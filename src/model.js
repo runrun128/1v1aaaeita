@@ -224,6 +224,13 @@ function template(id) {
     box(leg, black, 0, -0.902, 0.049, 0.199, 0.186, 0.32)
     box(leg, red, 0, -0.979, 0.049, 0.205, 0.046, 0.33)
     bake(arm)
+    const knee = group(leg, 0, -0.46, 0)
+    for (const segment of [...leg.children])
+      if (segment.isMesh && segment.position.y < -0.42) {
+        segment.position.y += 0.46
+        knee.add(segment)
+      }
+    bake(knee)
     bake(leg)
   }
   box(gun, grey, 0, 0, 0, 0.115, 0.15, 0.59)
@@ -231,6 +238,20 @@ function template(id) {
   box(gun, red, 0, 0, 0.493, 0.086, 0.094, 0.067)
   box(gun, dark, 0, -0.118, 0, 0.09, 0.24, 0.107)
   box(gun, black, 0, 0.104, -0.09, 0.079, 0.074, 0.156)
+  box(gun, white, 0, 0.007, 0.166, 0.141, 0.125, 0.23)
+  for (let i = 0; i < 5; i++)
+    box(gun, dark, 0, 0.066, 0.07 + i * 0.041, 0.145, 0.05, 0.014)
+  box(gun, gold, 0, 0.07, 0.39, 0.027, 0.061, 0.03)
+  box(gun, grey, 0, 0, -0.346, 0.126, 0.184, 0.2)
+  const wings = group(root, 0, 2.59, 0)
+  for (const s of [-1, 1]) {
+    box(wings, red, s * 0.92, 0.09, 0, 1.95, 0.09, 0.84, -s * 0.19)
+    box(wings, gold, s * 0.94, 0.13, 0.39, 1.95, 0.07, 0.075, -s * 0.19)
+    box(wings, dark, s * 0.57, -0.51, 0, 0.04, 1.23, 0.04, -s * 0.23)
+    box(wings, white, s * 1.68, -0.03, 0, 0.15, 0.1, 0.86, -s * 0.19)
+  }
+  bake(wings)
+  wings.visible = false
   for (let p of [head, sword, scarf, gun, torso]) bake(p)
   return root
 }
@@ -238,17 +259,38 @@ export function avatar(id) {
   const root = (templates[id] ??= template(id)).clone(),
     [body, l, r] = root.children,
     [head, tail, gun, sword, a, b] = body.children
-  root.pose = (t, moving, e, lobby = false, aim = 0) => {
-    let f = Math.sin(t * 10),
+  root.muzzle = () => gun.localToWorld(new T.Vector3(0, 0, 0.56))
+  let crouch = 0,
+    cycle = 0
+  root.pose = (
+    t,
+    moving,
+    e,
+    lobby = false,
+    aim = 0,
+    p = {},
+    dt = 0.016,
+    kick = 0,
+  ) => {
+    const wings = root.children[3]
+    wings.visible = !!p.gliding
+    crouch += ((p.crouch ? 1 : 0) - crouch) * (1 - Math.exp(-dt * 21))
+    cycle += dt * (p.running ? 14 : p.crouch ? 7 : 10)
+    const reload =
+      p.re > 0 ? Math.sin((Math.PI * p.re) / (p.w ? 1.8 : 1.35)) : 0
+    const lift = kick * (p.w ? 0.42 : 0.24)
+
+    let f = Math.sin(cycle),
       wave = Math.sin(t * 6),
       dance = e === 2,
       spin = e === 3
     body.position.y =
-      1 +
+      1 -
+      0.49 * crouch +
       0.009 * Math.sin(t * 3) +
       (dance ? 0.078 * Math.abs(wave) : moving ? 0.045 * Math.abs(f) : 0)
     body.rotation.set(
-      moving ? 0.15 : 0,
+      (p.running ? 0.16 : 0) + 0.13 * crouch - lift * 0.22,
       lobby ? -0.27 : 0,
       dance ? 0.21 * wave : 0,
     )
@@ -259,13 +301,25 @@ export function avatar(id) {
     )
     tail.rotation.z = 0.16 * Math.sin(3 * t)
     tail.rotation.y = 0.89 + 0.14 * wave
-    gun.visible = !lobby && !e
-    gun.rotation.x = -aim
+    gun.visible = !lobby && !e && !p.gliding
+    gun.position.z = 0.58 - kick * 0.16
+    gun.position.x = -0.315
+    gun.rotation.x = -aim - lift + reload * 0.88 - body.rotation.x
+    gun.rotation.z = -reload * 0.93
+    gun.scale.set(p.w ? 1.55 : 1.13, p.w ? 1.3 : 1.15, p.w ? 1.42 : 1.23)
     gun.position.y = 0.37 + 0.39 * Math.sin(aim)
     ;[l, r].forEach((o, i) => {
       let s = i * 2 - 1
       o.rotation.z = s * (dance ? 0.26 : 0.13)
-      o.rotation.x = moving ? s * f * 0.61 : dance ? s * wave * 0.24 : 0
+      o.position.y = 1 - 0.49 * crouch
+      o.rotation.x =
+        (moving
+          ? s * f * (0.61 - 0.42 * crouch)
+          : dance
+            ? s * wave * 0.24
+            : 0) -
+        1.02 * crouch
+      o.children[0].rotation.x = 2.04 * crouch
     })
     ;[a, b].forEach((o, i) => {
       let s = i * 2 - 1
@@ -278,7 +332,13 @@ export function avatar(id) {
             : e === 1 && i
               ? 2.64 + 0.35 * wave
               : 0.19)
-      o.rotation.x = e ? -0.18 : lobby ? -0.08 : -1.27 - aim
+      o.rotation.x = p.gliding
+        ? -2.89
+        : e
+          ? -0.18
+          : lobby
+            ? -0.08
+            : -1.27 - aim - lift + reload * 0.67 - body.rotation.x
       o.rotation.y = !lobby && !e && i ? -0.89 : 0
     })
     root.rotation.z = spin ? 0.09 * Math.sin(t * 9) : 0

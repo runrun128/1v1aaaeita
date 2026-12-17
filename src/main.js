@@ -1,3 +1,4 @@
+import { lootView, colors, rewards } from './loot'
 import { visuals, playSound } from './fx'
 import { controls, touch, keyName } from './controls'
 import * as T from 'three'
@@ -101,10 +102,12 @@ function toast(s) {
   timer = setTimeout(() => ($('toast').hidden = true), 3300)
 }
 function close() {
+  ctl.cancel()
   $('modal').hidden = true
   if (state && state.win === -1) lock()
 }
 function modal(title) {
+  document.querySelector('article').scrollTop = 0
   ctl.clear()
   fireUntil = 0
   d.fire = false
@@ -179,7 +182,7 @@ function paint() {
 function team(i) {
   return mode === 5
     ? '練習'
-    : mode === 4 || !mode
+    : mode === 4 || mode === 6 || !mode
       ? 'P' + (i + 1)
       : 'TEAM ' + (1 + Math.floor(i / lengths[mode]))
 }
@@ -376,6 +379,7 @@ $('mode').onclick = () => {
           '4人チーム',
           '1 vs 1',
           '無制限・ダメージなし',
+          '16人・降下と物資',
         ][i],
       () => {
         mode = i
@@ -392,6 +396,10 @@ $('help').onclick = () => {
   item('最後まで生き残ろう。紫のストームの外では体力が減ります。')
   item(
     'iPad は左スティックで移動、右側をドラッグで視点操作。下の装備をタップして射撃・設置します。⚙ で感度とキーを設定できます。',
+  )
+  item('C しゃがみ切替　 /　右クリック 長押しで狙う')
+  item(
+    'バトルロイヤルは16人個人戦。降下中も移動できます。青は回復、金は武器強化、緑は木材。接近で自動取得。',
   )
   item('初期設定　WASD　移動　 /　Shift　ダッシュ　 /　Space　ジャンプ')
   item('マウス　視点　 /　左クリック　射撃・設置')
@@ -421,7 +429,24 @@ function lock() {
   if (touch || device?.pad) return
   canvas.requestPointerLock?.()?.catch(() => {})
 }
+const loot = lootView(scene)
+let zoom = 0,
+  camDistance = 4,
+  aimLength = 15,
+  low = 0,
+  burst = 0,
+  pickup = -1
+for (let id of ['stance', 'zone']) {
+  let el = document.createElement('div')
+  el.id = id
+  $('hud').append(el)
+}
 function begin(s) {
+  zoom = low = burst = 0
+  camDistance = 4
+  aimLength = 15
+  pickup = -1
+
   if (state) home()
   arena = new Arena(scene, mode === 4)
   if (net.host) {
@@ -435,7 +460,7 @@ function begin(s) {
   sound('start')
   friends.forEach((o) => (o.visible = false))
   hero.visible = false
-  d = { ...empty(), yaw: self().yaw, pitch: -0.09 }
+  d = { ...empty(), yaw: self().yaw, pitch: -0.045 }
   ctl.clear()
   for (let id of ['back', 'platform', 'home', 'modal']) $(id).hidden = true
   $('hud').hidden = false
@@ -449,12 +474,16 @@ function begin(s) {
   if (net.host) lock()
 }
 function home() {
+  loot.reset()
   fx.reset()
   out = []
   state = sim = null
   arena?.dispose()
   arena = null
-  models.forEach((o) => o.removeFromParent())
+  models.forEach((o) => {
+    o.flash?.removeFromParent()
+    o.removeFromParent()
+  })
   models.clear()
   traces.forEach((o) => {
     o.removeFromParent()
@@ -486,7 +515,7 @@ function pause() {
   modal('メニュー')
   item('試合に戻る', close, 'yellow')
   item('操作ガイド', $('help').onclick)
-  item('操作設定', ctl.settings)
+  item('キー設定・感度', ctl.settings)
   item(net.host ? '全員でロビーへ戻る' : '退室してロビーへ', leave)
 }
 function self() {
@@ -505,13 +534,14 @@ ctl = controls({
     else if (playing()) pause()
   },
   look: (x, y) => {
-    d.yaw -= x
-    d.pitch = clamp(d.pitch - y, -1.3, 1.25)
+    d.yaw -= x * (1 - 0.48 * zoom)
+    d.pitch = clamp(d.pitch - y * (1 - 0.48 * zoom), -1.3, 1.25)
   },
   action: (k) => {
     if (!playing()) return
     if (k === 'Escape') pause()
     if (k === 'KeyB') emotes()
+    if (k === 'KeyC') d.crouch = !d.crouch
     if (k === 'Fire') fireUntil = performance.now() + 80
     if (['Digit1', 'Digit2'].includes(k)) {
       d.w = +k.at(-1) - 1
@@ -526,9 +556,53 @@ document.onpointerlockchange = () => {
   if (!document.pointerLockElement && playing() && !touch && !device?.pad)
     pause()
 }
-const tracer = new T.LineBasicMaterial({ color: 0xffec73 })
+const tracer = new T.MeshBasicMaterial({
+  color: 0xffef90,
+  transparent: true,
+  opacity: 0.88,
+  depthWrite: false,
+  blending: T.AdditiveBlending,
+})
+const star = document.createElement('canvas')
+star.width = star.height = 128
+let ctx = star.getContext('2d'),
+  glow = ctx.createRadialGradient(64, 64, 1, 64, 64, 64)
+glow.addColorStop(0, 'white')
+glow.addColorStop(0.2, '#ffffac')
+glow.addColorStop(0.5, '#ff9312ba')
+glow.addColorStop(1, '#ff430000')
+ctx.fillStyle = glow
+ctx.fillRect(0, 0, 128, 128)
+ctx.beginPath()
+for (let i = 0; i < 18; i++) {
+  let r = i % 2 ? 12 : 63
+  ctx.lineTo(
+    64 + r * Math.cos((i * Math.PI) / 9),
+    64 + r * Math.sin((i * Math.PI) / 9),
+  )
+}
+ctx.closePath()
+ctx.fillStyle = glow
+ctx.fill()
+const flashMat = new T.SpriteMaterial({
+  map: new T.CanvasTexture(star),
+  depthWrite: false,
+  blending: T.AdditiveBlending,
+})
+
 function effects(events) {
   for (let [id, a, b, v, head, damage, broken] of events) {
+    let model = models.get(id)
+    if (model) {
+      model.userData.kick = 1.8
+      a = model.muzzle().toArray()
+      if (!model.flash) {
+        model.flash = new T.Sprite(flashMat)
+        scene.add(model.flash)
+      }
+      model.flash.position.set(...a)
+    }
+    if (id === net.id) burst = 0.095
     fx.shot(
       state.ps.find((q) => q.id === id),
       a,
@@ -539,17 +613,22 @@ function effects(events) {
       broken,
       id === net.id,
     )
-    let line = new T.Line(
-      new T.BufferGeometry().setFromPoints([new V(...a), new V(...b)]),
+    let from = new V(...a),
+      to = new V(...b),
+      length = from.distanceTo(to)
+    let line = new T.Mesh(
+      new T.CylinderGeometry(0.009, 0.022, length, 5),
       tracer,
     )
+    line.position.copy(from).lerp(to, 0.5)
+    line.quaternion.setFromUnitVectors(new V(0, 1, 0), to.sub(from).normalize())
     scene.add(line)
     line.life = 0.075
     traces.push(line)
     if (id === net.id) {
       if (v) {
-        $('aim').className = 'hit'
-        setTimeout(() => ($('aim').className = ''), 130)
+        $('aim').classList.add('hit')
+        setTimeout(() => $('aim').classList.remove('hit'), 130)
         tone(head ? 1600 : 930)
       }
     } else if (v === net.id) tone(85, 0.2, 'square')
@@ -561,6 +640,8 @@ function match(dt, t) {
   d.dx = +held('KeyD') - held('KeyA') + x
   d.dz = +held('KeyW') - held('KeyS') + z
   d.j = held('Space')
+  if (d.j) d.crouch = false
+  d.ads = held('Aim') && !d.k && !p.gliding
   d.run = held('ShiftLeft') || (touch && Math.hypot(x, z) > 0.94)
   d.reload = held('KeyR')
   d.fire = held('Fire') || performance.now() < fireUntil
@@ -610,33 +691,95 @@ function match(dt, t) {
       }
     }
     o.visible = !!q.hp
-    o.position.set(q.x, q.y, q.z)
+    const pos = new V(q.x, q.y, q.z)
+    if (!o.userData.ready || o.position.distanceToSquared(pos) > 16)
+      o.position.copy(pos)
+    else o.position.lerp(pos, 1 - Math.exp(-dt * (net.host ? 39 : 19)))
+    o.userData.ready = true
+    o.userData.kick = (o.userData.kick || 0) * Math.exp(-dt * 14)
+
     o.rotation.y = Math.PI + (q === p ? d.yaw : q.yaw) + (q.e === 3 ? t * 6 : 0)
-    o.pose(t, q.walk, q.e, false, q.pitch)
+    o.pose(
+      t,
+      q.walk,
+      q.e,
+      false,
+      q === p ? d.pitch : q.pitch,
+      q,
+      dt,
+      o.userData.kick,
+    )
+    if (o.flash) {
+      o.flash.position.copy(o.muzzle())
+      o.flash.visible = o.userData.kick > 0.22 && o.visible
+      o.flash.scale.setScalar((q.w ? 1.05 : 0.77) * o.userData.kick)
+    }
   }
+  if (mode === 6) {
+    loot.update(state.drops, t)
+    if (p.pickup != null && pickup !== p.pickup) {
+      pickup = p.pickup
+      toast(rewards[p.pickType])
+      sound('kill')
+    }
+  }
+  low += ((focus.crouch ? 0.5 : 0) - low) * (1 - Math.exp(-22 * dt))
+  zoom += ((d.ads ? 1 : 0) - zoom) * (1 - Math.exp(-19 * dt))
+  camera.fov +=
+    ((focus.gliding ? 79 : 71 - zoom * 26 + (focus.running ? 4 : 0)) -
+      camera.fov) *
+    (1 - Math.exp(-10 * dt))
+  camera.updateProjectionMatrix()
   let yaw = focus === p ? d.yaw : focus.yaw,
-    pitch = focus === p ? d.pitch : focus.pitch,
+    pitch =
+      (focus === p ? d.pitch : focus.pitch) -
+      0.445 * clamp(focus.y / 14, 0, 1) * (focus.gliding ? 1 : 0),
     forward = direction(yaw, pitch),
-    start = new V(focus.x, focus.y + 1.43, focus.z)
+    start = models
+      .get(focus.id)
+      .position.clone()
+      .add(new V(0, 1.43 - low, 0))
   let offset = forward
       .clone()
-      .multiplyScalar(-3.7)
-      .add(new V(Math.cos(yaw) * 0.79, 0.68, -Math.sin(yaw) * 0.79)),
+      .multiplyScalar(focus.gliding ? -6 : -3.35 + zoom * 1.12)
+      .add(
+        new V(
+          Math.cos(yaw) * (1.05 + zoom * 0.23),
+          0.63 - zoom * 0.21,
+          -Math.sin(yaw) * (1.05 + zoom * 0.23),
+        ),
+      ),
     len = offset.length()
   offset.normalize()
   let limit = arena.ray(start, offset, len).dist
+  camDistance = Math.min(
+    limit,
+    camDistance + (limit - camDistance) * (1 - Math.exp(-dt * 12)),
+  )
+  aimLength +=
+    (Math.max(1.7, arena.ray(start, forward).dist) - aimLength) *
+    (1 - Math.exp(-dt * 18))
   camera.position
     .copy(start)
-    .addScaledVector(offset, Math.max(0.04, limit - 0.17))
-  camera.lookAt(
-    start.clone().addScaledVector(forward, arena.ray(start, forward).dist),
-  )
-  if (limit < 1.25) models.get(focus.id).visible = false
+    .addScaledVector(offset, Math.max(0.04, camDistance - 0.17))
+  camera.lookAt(start.clone().addScaledVector(forward, aimLength))
+  if (camDistance < 1.25) models.get(focus.id).visible = false
   arena.storm.scale.set(state.r, 1, state.r)
   arena.storm.visible = mode !== 5
-  arena.ghostAt({ ...p, yaw: d.yaw }, p.hp ? d.k : 0)
+  const allowed = arena.ghostAt(
+    { ...p, yaw: d.yaw },
+    p.hp && !p.gliding ? d.k : 0,
+    state.ps,
+  )
   fx.track(state, p, dt)
+  burst = Math.max(0, burst - dt)
+  $('aim').classList.toggle('burst', burst > 0)
+  $('aim').classList.toggle('zoom', zoom > 0.6)
   hud(p, focus)
+  if (!allowed)
+    $('stance').textContent = p.mats
+      ? '✕ この位置には設置できません'
+      : '木材が足りません'
   if (state.win !== -1) {
     state.resultShown = true
     fx.finish(state.win === p.team)
@@ -653,6 +796,26 @@ function match(dt, t) {
 }
 let out = []
 function hud(p, f) {
+  $('stance').textContent = [
+    p.gliding
+      ? '降下中　移動で着地点を選択'
+      : p.crouch
+        ? '▼ しゃがみ中'
+        : p.running
+          ? '» ダッシュ'
+          : '',
+    p.boost ? '✦ 威力 +25%' : '',
+  ]
+    .filter(Boolean)
+    .join('　')
+  $('zone').textContent =
+    mode === 6
+      ? 'STORM  ' +
+        state.phase +
+        '/5\n' +
+        (state.wait ? '縮小まで ' + state.wait + ' 秒' : '縮小中')
+      : ''
+
   $('stats').textContent =
     modes[mode] +
     '　 残り ' +
@@ -711,6 +874,8 @@ function hud(p, f) {
     ? '左右スティック　移動 / 視点　　Menu　設定'
     : keyName('Space') +
       ' ジャンプ　 ' +
+      keyName('KeyC') +
+      ' しゃがむ　 ' +
       keyName('KeyR') +
       ' 装填　 ' +
       keyName('KeyB') +
@@ -734,8 +899,9 @@ function hud(p, f) {
   }
   dot(0, 0, Math.min(90, state.r * scale), '#357476')
   for (let o of arena.obs) dot(o.x, o.z, o.w * scale, '#1b3849')
+  if (mode === 6) for (let o of state.drops) dot(o.x, o.z, 1.9, colors[o.type])
   for (let q of state.ps)
-    if (q.hp)
+    if (q.hp && (mode !== 6 || q === p))
       dot(
         q.x,
         q.z,

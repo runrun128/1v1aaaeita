@@ -57,6 +57,34 @@ export function placement(p, k, bs = []) {
     hp: 135,
   }
 }
+// Shared by placement, movement and the host simulation.
+function wallFootprint(b, x, z, margin = 0.42) {
+  const dx = Math.abs(x - b.x),
+    dz = Math.abs(z - b.z)
+  return (b.r % 2 ? dx : dz) < 0.08 + margin && (b.r % 2 ? dz : dx) < 2 + margin
+}
+export function canBuild(b, players, bs) {
+  if (
+    b.y >= 45 ||
+    bs.some(
+      (a) =>
+        a.x === b.x &&
+        a.y === b.y &&
+        a.z === b.z &&
+        a.k === b.k &&
+        (a.k !== 3 || a.r === b.r),
+    )
+  )
+    return false
+  if (b.k !== 1) return true
+  return !players.some(
+    (p) =>
+      p.hp > 0 &&
+      p.y < b.y + 3 &&
+      p.y + 2.18 > b.y &&
+      wallFootprint(b, p.x, p.z, 0.47),
+  )
+}
 function shape(b, o) {
   o.position.set(b.x, b.y + (b.k === 2 ? -0.07 : 1.5), b.z)
   o.rotation.set(b.k === 3 ? 0.6435011 : 0, (b.r * Math.PI) / 2, 0, 'YXZ')
@@ -258,9 +286,14 @@ export class Arena {
       o.castShadow = o.receiveShadow = true
     })
   }
-  ghostAt(p, k) {
+  ghostAt(p, k, players) {
     this.ghost.visible = !!k
-    if (k) shape(placement(p, k, this.builds), this.ghost)
+    if (!k) return true
+    const b = placement(p, k, this.builds)
+    const ok = canBuild(b, players, this.builds) && p.mats > 0
+    preview.color.setHex(ok ? 0x35ddff : 0xff3050)
+    shape(b, this.ghost)
+    return ok
   }
   ray(origin, dir, limit = 150) {
     let ray = new T.Ray(origin, dir),
@@ -281,6 +314,27 @@ export class Arena {
     return { dist, idx }
   }
   move(p, dx, dz, dt) {
+    // Separate any residual overlap before testing movement, so the player can always leave.
+    for (const b of this.builds) {
+      if (
+        b.k !== 1 ||
+        !wallFootprint(b, p.x, p.z) ||
+        p.y >= b.y + 3 ||
+        p.y + (p.crouch ? 1.59 : 2.14) <= b.y
+      )
+        continue
+      const axis = b.r % 2 ? 'x' : 'z'
+      p[axis] = b[axis] + (p[axis] < b[axis] ? -0.501 : 0.501)
+    }
+
+    // Bound travel per collision check even on slow frames and at sprint speed.
+    const n = Math.max(
+      1,
+      Math.ceil(Math.max(dt * 90, Math.hypot(dx, dz) / 0.11)),
+    )
+    for (let i = 0; i < n; i++) this.advance(p, dx / n, dz / n, dt / n)
+  }
+  advance(p, dx, dz, dt) {
     let floor = 0,
       ceil = Infinity
     const test = (x, z) => {
@@ -294,10 +348,9 @@ export class Arena {
       for (let b of this.builds)
         if (
           b.k === 1 &&
-          p.y < b.y + 2.85 &&
-          p.y + 1.85 > b.y &&
-          Math.abs(x - b.x) < (b.r % 2 ? 0.38 : 2.28) &&
-          Math.abs(z - b.z) < (b.r % 2 ? 2.28 : 0.38)
+          p.y < b.y + 3 &&
+          p.y + (p.crouch ? 1.59 : 2.14) > b.y &&
+          wallFootprint(b, x, z)
         )
           return false
       return true
@@ -316,13 +369,22 @@ export class Arena {
     for (let b of this.builds) {
       let x = p.x - b.x,
         z = p.z - b.z
+      if (b.k === 1) {
+        if (!wallFootprint(b, p.x, p.z)) continue
+        if (p.y >= b.y + 3 - 0.01) floor = Math.max(floor, b.y + 3)
+        else if (p.y < b.y)
+          ceil = Math.min(ceil, b.y - (p.crouch ? 1.59 : 2.14))
+        continue
+      }
       if (Math.abs(x) > 2.07 || Math.abs(z) > 2.07) continue
       let h =
         b.y + (b.k === 3 ? 1.5 + 0.75 * [-z, -x, z, x][b.r] : b.k === 1 ? 3 : 0)
-      if (b.k === 1 && (b.r % 2 ? Math.abs(x) : Math.abs(z)) > 0.38) continue
+
       if (p.y >= h - 0.38) floor = Math.max(floor, h)
-      else if (b.k === 2 && p.y + 1.91 <= h) ceil = Math.min(ceil, h - 1.91)
+      else if (b.k === 2 && p.y + (p.crouch ? 1.43 : 1.91) <= h)
+        ceil = Math.min(ceil, h - (p.crouch ? 1.43 : 1.91))
     }
+    if (p.g && p.v <= 0 && p.y - floor < 0.15) p.y = floor
     p.v -= 23 * dt
     p.y += p.v * dt
     if (p.y >= ceil) {

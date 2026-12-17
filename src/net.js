@@ -1,5 +1,5 @@
 import Peer from 'peerjs'
-const prefix = 'skybreak-jp-v1-'
+const prefix = 'skybreak-jp-v3-'
 export function network(onData, onChange, error) {
   let peer,
     links = new Map(),

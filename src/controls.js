@@ -7,6 +7,8 @@ const defaults = {
   KeyA: '左',
   KeyD: '右',
   ShiftLeft: 'ダッシュ',
+  KeyC: 'しゃがむ',
+  Aim: '狙う',
   Space: 'ジャンプ',
   Fire: '射撃・設置',
   Digit1: 'ライフル',
@@ -25,6 +27,8 @@ const buttons = {
   Digit2: 5,
   Fire: 7,
   ShiftLeft: 10,
+  KeyC: 11,
+  Aim: 6,
   KeyQ: 14,
   KeyE: 13,
   KeyF: 15,
@@ -58,7 +62,10 @@ let keymap,
   sensitivity = +localStorage.sbSense || 1
 function reset() {
   keymap = Object.fromEntries(
-    Object.keys(defaults).map((k) => [k, k === 'Fire' ? 'Mouse0' : k]),
+    Object.keys(defaults).map((k) => [
+      k,
+      k === 'Fire' ? 'Mouse0' : k === 'Aim' ? 'Mouse2' : k,
+    ]),
   )
   padmap = { ...buttons }
 }
@@ -76,9 +83,9 @@ export const keyName = (k) =>
 export function controls({ modal, item, action, look, playing, back }) {
   document.body.classList.toggle('touch', touch)
   function settings() {
-    modal('操作設定')
+    modal('キー設定・感度')
     item(
-      '変更したい項目を選び、新しいキーまたはボタンを押してください。重複した入力は交換します。',
+      '変更したい項目を選び、新しいキーを押すと自動保存されます。重複時は入れ替えます。Esc で入力をキャンセル。',
     )
     let range = document.createElement('input')
     range.type = 'range'
@@ -114,11 +121,13 @@ export function controls({ modal, item, action, look, playing, back }) {
           cancel()
           wait = { map, k, btn, old: btn.textContent }
           btn.textContent = '入力待ち'
+          btn.scrollIntoView({ block: 'nearest' })
           btn.className = 'selected'
         }
         table.append(btn)
       }
     }
+    item('設定を閉じる', () => $('close').click(), 'yellow')
     item('初期設定に戻す', () => {
       reset()
       sensitivity = 1
@@ -149,6 +158,14 @@ export function controls({ modal, item, action, look, playing, back }) {
     cancel()
     settings()
     document.querySelector('article').scrollTop = scroll
+    const message = item(
+      '✓ 保存しました　' +
+        defaults[k] +
+        '　' +
+        (map === keymap ? keyName(k) : labels[map[k]]),
+    )
+    message.className = 'saved'
+    setTimeout(() => message.remove(), 1600)
   }
   function set(key, v) {
     if (!key) return
@@ -156,6 +173,8 @@ export function controls({ modal, item, action, look, playing, back }) {
     down[key] = v
   }
   function mapped(code) {
+    if (code === 'ShiftRight' && !Object.values(keymap).includes(code))
+      code = 'ShiftLeft'
     return Object.keys(keymap).find((k) => keymap[k] === code)
   }
   window.addEventListener('keydown', (e) => {
@@ -178,6 +197,7 @@ export function controls({ modal, item, action, look, playing, back }) {
   })
   window.addEventListener('keyup', (e) => set(mapped(e.code), false))
   window.onblur = clear
+  document.addEventListener('visibilitychange', clear)
   function clear() {
     down = {}
     stick = null
@@ -192,7 +212,11 @@ export function controls({ modal, item, action, look, playing, back }) {
     true,
   )
   document.addEventListener('mousedown', (e) => {
-    if (wait && e.button < 3 && !e.target.closest('button')) {
+    if (
+      wait &&
+      e.button < 5 &&
+      (!e.target.closest('button') || e.target === wait.btn)
+    ) {
       capture('Mouse' + e.button, keymap)
       return
     }

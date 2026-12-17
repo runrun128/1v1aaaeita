@@ -12,8 +12,7 @@ export function visuals(scene, camera, sound) {
     hp = new Map(),
     kick = 0,
     pain = 0,
-    confetti = [],
-    sprint = 0
+    confetti = []
   let particles = new T.InstancedMesh(
     new T.BoxGeometry(),
     new T.MeshBasicMaterial({ toneMapped: false }),
@@ -82,11 +81,22 @@ export function visuals(scene, camera, sound) {
       to = new T.Vector3(...b)
     if (local) {
       kick = p?.w ? 0.087 : 0.036
-      flash.position
-        .copy(from)
-        .lerp(to, Math.min(0.6, 0.95 / from.distanceTo(to)))
-      flash.intensity = p?.w ? 17 : 8
+      flash.position.copy(from)
+      flash.intensity = p?.w ? 30 : 17
       spray(flash.position, 10, [0xfffd9e, 0xff7d24], 2, 4, 0.035)
+      const yaw = p?.yaw || 0
+      const casing = from
+        .clone()
+        .add(new T.Vector3(Math.sin(yaw) * 0.58, 0.08, Math.cos(yaw) * 0.58))
+      atoms.push({
+        p: casing,
+        v: new T.Vector3(Math.cos(yaw) * 2.75, 2.3, -Math.sin(yaw) * 2.75),
+        a: rand() * 7,
+        c: 0xffce46,
+        life: 0.68,
+        gravity: 12,
+        size: 0.049,
+      })
       sound(p?.w ? 'boom' : 'fire')
     }
     spray(
@@ -159,8 +169,6 @@ export function visuals(scene, camera, sound) {
     if (!reduced) {
       camera.rotateX(kick)
       camera.rotateZ(kick * 0.12)
-      sprint += ((p.walk && p.g ? 1 : 0) - sprint) * Math.min(dt * 8, 1)
-      camera.position.y += Math.sin(s.time * 14) * 0.026 * sprint
     }
   }
   let lastKills = 0
@@ -170,7 +178,7 @@ export function visuals(scene, camera, sound) {
     tags = []
     atoms = []
     confetti = []
-    pain = kick = sprint = lastKills = 0
+    pain = kick = lastKills = 0
     flash.intensity = 0
     particles.count = 0
     banner.getAnimations().forEach((a) => a.cancel())
@@ -314,7 +322,11 @@ export function playSound(ctx, name) {
   }
   if (name === 'fire' || name === 'boom') {
     let s = name === 'boom' ? 1.8 : 1
-    synth(4200, 190, 0.27 * s, 0.36, 'noise')
+    synth(7200, 480, 0.068, 0.5, 'noise')
+    synth(4200, 190, 0.35 * s, 0.44, 'noise')
+    synth(126, 43, 0.33 * s, 0.23, 'triangle')
+    synth(1250, 95, 0.45 * s, 0.17, 'noise', 0.082)
+    synth(3600, 1700, 0.075, 0.11, 'noise', name === 'boom' ? 0.39 : 0.09)
     synth(185, 36, 0.24 * s, 0.26)
     synth(2200, 430, 0.13, 0.095, 'noise', 0.062)
   } else if (name === 'build') {

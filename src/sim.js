@@ -1,4 +1,4 @@
-import { V, clamp, direction, placement } from './arena'
+import { V, clamp, direction, placement, canBuild } from './arena'
 export const modes = [
     'ソロ',
     'デュオ',
@@ -6,9 +6,10 @@ export const modes = [
     'スクワッド',
     'タイマン',
     '建築練習',
+    'バトルロイヤル',
   ],
   ammo = [30, 6],
-  lengths = [1, 2, 3, 4, 1, 1]
+  lengths = [1, 2, 3, 4, 1, 1, 1]
 export const empty = () => ({
   dx: 0,
   dz: 0,
@@ -32,21 +33,25 @@ export function input(d) {
     fire: !!d.fire,
     reload: !!d.reload,
     run: !!d.run,
+    crouch: !!d.crouch,
+    ads: !!d.ads,
   }
 }
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
 export class Game {
   constructor(mode, members, arena) {
     this.arena = arena
-    this.inputs = {}
+    this.inputs = Object.create(null)
     this.events = []
     let size = lengths[mode],
       count =
-        mode === 4
-          ? 2
-          : mode === 5
-            ? members.length
-            : Math.ceil(Math.max(8, members.length) / size) * size
+        mode === 6
+          ? 16
+          : mode === 4
+            ? 2
+            : mode === 5
+              ? members.length
+              : Math.ceil(Math.max(8, members.length) / size) * size
     this.s = { mode, ps: [], bs: [], time: 0, r: arena.size * 1.45, win: -1 }
     for (let i = 0; i < count; i++) {
       let t = Math.floor(i / size),
@@ -75,12 +80,16 @@ export class Game {
         team: t,
         x,
         z,
-        y: 0,
+        y: mode === 6 ? 28 : 0,
+        gliding: mode === 6,
+        boost: false,
+        crouch: false,
+        running: false,
         yaw: a,
         pitch: 0,
         v: 0,
-        g: true,
-        hp: 150,
+        g: mode !== 6,
+        hp: mode === 6 ? 100 : 150,
         kills: 0,
         mag: [...ammo],
         w: 0,
@@ -93,35 +102,54 @@ export class Game {
       this.s.ps.push(p)
       this.inputs[p.id] = { ...empty(), yaw: a }
     }
+    if (mode === 6) {
+      const drops = (this.s.drops = [])
+      for (let i = 0; i < 52; i++) {
+        let x, z
+        do {
+          x = Math.random() * 94 - 47
+          z = Math.random() * 94 - 47
+        } while (
+          arena.obs.some(
+            (o) => Math.abs(o.x - x) < o.w + 1 && Math.abs(o.z - z) < o.d + 1,
+          ) ||
+          drops.some((o) => dist(o, { x, z }) < 3)
+        )
+        drops.push({ x, z, type: i % 3, id: i })
+      }
+      this.s.phase = 1
+    }
   }
   shoot(p) {
     let s = this.s,
       dir = direction(p.yaw, p.pitch),
-      origin = new V(p.x, p.y + 1.43, p.z),
+      origin = new V(p.x, p.y + (p.crouch ? 0.93 : 1.43), p.z),
       hit = this.arena.ray(origin, dir, p.w ? 24 : 130),
       target,
       head = false
     for (let q of s.ps)
-      if (q.hp && q.team !== p.team) {
-        let rel = new V(q.x, q.y + 1, q.z).sub(origin),
+      if (q.hp && !q.gliding && q.team !== p.team) {
+        let rel = new V(q.x, q.y + (q.crouch ? 0.7 : 1), q.z).sub(origin),
           t = rel.dot(dir),
           point = dir.clone().multiplyScalar(t).sub(rel)
         if (
           t > 0 &&
           t < hit.dist &&
           Math.hypot(point.x, point.z) < (p.w ? 0.88 : 0.45) &&
-          Math.abs(point.y) < (p.w ? 1.32 : 1.04)
+          Math.abs(point.y) < (q.crouch ? 0.7 : 1.04)
         ) {
           target = q
           hit.dist = t
-          head = point.y > 0.57
+          head = point.y > (q.crouch ? 0.28 : 0.57)
         }
       }
     const before = target?.hp ?? 0
     if (target && s.mode !== 5) {
       target.hp = Math.max(
         0,
-        target.hp - (p.bot ? 10 : p.w ? (head ? 110 : 78) : head ? 43 : 25),
+        target.hp -
+          (p.boost ? 1.25 : 1) *
+            (p.bot ? 10 : p.w ? (head ? 110 : 78) : head ? 43 : 25),
       )
       if (!target.hp) p.kills++
     } else if (!target && hit.idx >= 0) {
@@ -145,7 +173,15 @@ export class Game {
   step(dt) {
     let s = this.s
     s.time += dt
-    if (s.mode !== 5)
+    if (s.mode === 6) {
+      const rings = [78, 45, 29, 16, 7, 2],
+        i = Math.min(4, Math.floor(s.time / 32)),
+        local = s.time - 32 * i
+      s.phase = i + 1
+      s.wait = Math.max(0, Math.ceil(14 - local))
+      s.r =
+        rings[i] + (rings[i + 1] - rings[i]) * clamp((local - 14) / 18, 0, 1)
+    } else if (s.mode !== 5)
       s.r = Math.max(
         2,
         this.arena.size *
@@ -166,7 +202,7 @@ export class Game {
         d.pitch = Math.atan2(q.y - p.y - 0.2, l)
         d.dz = l > 11 ? 1 : 0.08
         d.dx = Math.sin(a * 0.7) * 0.68
-        d.fire = l < 37 && s.time > 3
+        d.fire = l < 37 && s.time > (s.mode === 6 ? 10 : 3)
         d.j = Math.random() < 0.009
         if (Math.hypot(p.x, p.z) > s.r - 3) {
           d.yaw = Math.atan2(p.x, p.z)
@@ -177,9 +213,22 @@ export class Game {
       p.yaw = d.yaw
       p.pitch = d.pitch
       p.e = d.e
-      p.walk = !!(d.dx || d.dz)
+      p.walk = Math.hypot(d.dx, d.dz) > 0.03
+      p.crouch = d.crouch && p.g && !d.j && !p.gliding
+      p.running = !!(d.run && p.walk && !p.crouch && !d.ads && !p.gliding)
+      if (p.gliding) p.v = -4.5 + 23 * dt
       let speed =
-          ((d.run ? 9 : 5.9) * dt) / Math.max(1, Math.hypot(d.dx, d.dz)),
+          ((p.gliding
+            ? 6.4
+            : p.crouch
+              ? 2.6
+              : d.ads
+                ? 3.8
+                : p.running
+                  ? 9
+                  : 5.9) *
+            dt) /
+          Math.max(1, Math.hypot(d.dx, d.dz)),
         u = direction(d.yaw)
       if (p.g && d.j) p.v = 8.8
       this.arena.move(
@@ -188,6 +237,26 @@ export class Game {
         (u.z * d.dz + u.x * d.dx) * speed,
         dt,
       )
+      if (p.gliding) {
+        if (!p.g) continue
+        p.gliding = false
+      }
+      if (s.mode === 6 && p.y < 1.7) {
+        let idx = s.drops.findIndex(
+          (o) =>
+            dist(o, p) < 1.65 &&
+            (o.type === 0 ? p.hp < 150 : o.type === 1 ? !p.boost : true),
+        )
+        if (idx >= 0) {
+          let [o] = s.drops.splice(idx, 1)
+          if (o.type === 0) p.hp = Math.min(150, p.hp + 50)
+          if (o.type === 1) p.boost = true
+          if (o.type === 2) p.mats += 30
+          p.pickup = o.id
+          p.pickTime = s.time
+          p.pickType = o.type
+        }
+      }
       if (Math.hypot(p.x, p.z) > s.r && s.mode !== 5)
         p.hp = Math.max(0, p.hp - dt * 12)
       if (p.w !== d.w) {
@@ -201,17 +270,7 @@ export class Game {
       }
       if (d.k && d.fire && p.cd <= 0 && p.mats) {
         let b = placement(p, d.k, s.bs)
-        if (
-          b.y < 45 &&
-          !s.bs.some(
-            (a) =>
-              a.x === b.x &&
-              a.y === b.y &&
-              a.z === b.z &&
-              a.k === b.k &&
-              (b.k !== 3 || a.r === b.r),
-          )
-        ) {
+        if (canBuild(b, s.ps, s.bs)) {
           if (s.bs.length >= 260) s.bs.shift()
           s.bs.push(b)
           this.arena.sync(s.bs)
