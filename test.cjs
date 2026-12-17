@@ -6,7 +6,8 @@ global.document = {
 }
 const source = buildSync({
   stdin: {
-    contents: "export * from './src/arena';export * from './src/sim'",
+    contents:
+      "export * from './src/arena';export * from './src/sim';export * from './src/supplies';export * from './src/weapons';export * from './src/edit';export * from './src/team'",
     resolveDir: __dirname,
   },
   bundle: true,
@@ -90,9 +91,52 @@ assert.equal(royale.s.drops.length, 52)
 for (let i = 0; i < 160; i++) royale.step(0.05)
 assert(royale.s.ps.every((p) => !p.gliding))
 let player = royale.s.ps[0]
-royale.s.drops.unshift({ x: player.x, z: player.z, id: 99, type: 1 })
+royale.s.ps = royale.s.ps.slice(0, 2)
+const control = royale.inputs.p0
+assert.equal(player.w, 2)
+assert.equal(player.mats, 0)
+assert.equal(player.shield, 0)
+assert(!player.bag.some(Boolean))
+assert(!player.mag.some(Boolean))
+assert(!player.reserve.some(Boolean))
+royale.s.drops = [{ x: player.x, z: player.z - 1, type: 0, id: 99, gun: 4 }]
+control.open = true
+for (let i = 0; i < 12; i++) royale.step(0.05)
+assert(player.progress > 0 && player.progress < 1)
+control.open = false
 royale.step(0.05)
-assert(player.boost)
+assert.equal(player.progress, 0)
+control.open = true
+for (let i = 0; i < 20; i++) royale.step(0.05)
+control.open = false
+assert.equal(royale.s.drops.length, 3)
+assert(!player.bag.some(Boolean))
+for (let n = 3; n > 0; n--) {
+  control.target = mod.exports.targetItem(player, royale.s.drops, arena).id
+  control.take++
+  royale.step(0.05)
+  royale.step(0.05)
+  assert.equal(royale.s.drops.length, n - 1)
+}
+assert(player.bag[4])
+assert.equal(player.mag[4], 3)
+assert.equal(player.reserve[3], 6)
+assert.equal(player.pots, 1)
+control.drink++
+for (let i = 0; i < 32; i++) royale.step(0.05)
+assert.equal(player.shield, 50)
+assert.equal(player.pots, 0)
+player.mag[4] = 0
+player.reserve[3] = 2
+for (let i = 0; i < 53; i++) royale.step(0.05)
+assert.equal(player.mag[4], 2)
+assert.equal(player.reserve[3], 0)
+for (const i of mod.exports.gunIds) {
+  assert(mod.exports.weapon(i).geometry.attributes.position.count > 0)
+}
+console.log(
+  'Empty start, hold cancel, chest, manual loot, shield, ammo and 6 weapons OK',
+)
 for (let i = 0; i < 4000 && royale.s.win === -1; i++) royale.step(0.05)
 assert.notEqual(royale.s.win, -1)
 console.log('Sprint 20-120 Hz, crouch hitbox, drop, loot, end condition OK')
@@ -158,3 +202,82 @@ harvest.s.ps[1].x = 100
 harvest.harvest(harvest.s.ps[0])
 assert.equal(harvest.s.ps[0].mats, 65)
 console.log('Pickaxe melee, wall breaking and resource harvesting OK')
+const { V } = mod.exports
+const aim = new V(0, 1.43, 0),
+  eye = new V(1, 2.1, 3.35)
+for (let [k, z, y] of [
+  [1, 2, 0],
+  [3, 0, 0],
+  [2, 0, 3],
+]) {
+  const b = { k, x: 0, y, z, r: 0, hp: 135 }
+  arena.sync([b])
+  const pos = k === 2 ? new V(0, 4, 1) : eye
+  const end = k === 3 ? new V(0, 1.3, 0) : aim
+  arena.clearSight(pos, end)
+  assert(arena.parts[0].material.transparent, 'Camera cutaway missing: ' + k)
+  const dir = end.clone().sub(pos).normalize()
+  assert.equal(arena.ray(pos, dir, 5, false).idx, -1)
+  assert.equal(arena.ray(pos, dir, 5).idx, 0)
+  arena.clearSight(new V(1, 2, -3), new V(0, 1, -3))
+  assert(!arena.parts[0].material.transparent)
+}
+arena.sync([placement({ x: 0, y: 0, z: 0, yaw: 0 }, 1)])
+arena.ghostAt({ x: 0, y: 0, z: 0, yaw: 0, mats: 3 }, 1, [])
+assert(!arena.ghost.visible)
+console.log('View cutaway and solid shots for walls, ramps, floors OK')
+arena.sync([])
+const play = new Game(5, players.slice(0, 2), arena),
+  man = play.s.ps[0]
+Object.assign(man, { x: 0, z: 0, yaw: 0 })
+Object.assign(play.inputs.p0, { yaw: 0, k: 1, fire: true })
+play.step(0.025)
+const patch = (mask) => mod.exports.applyEdit(play, 'p0', { uid: 1, mask })
+assert(!mod.exports.applyEdit(play, 'p1', { uid: 1, mask: 16 }))
+assert(patch(16))
+assert.equal(arena.ray(new V(0, 1.45, 0), new V(0, 0, -1), 5).idx, -1)
+assert.equal(arena.ray(new V(0.9, 1.45, 0), new V(0, 0, -1), 5).idx, 0)
+for (let i = 0; i < 10; i++) arena.move(man, 0, -0.25, 0.04)
+assert(man.z >= -1.51)
+assert(patch(144))
+man.z = -2
+assert(!patch(0))
+for (let i = 0; i < 6; i++) arena.move(man, 0, -0.25, 0.04)
+assert(man.z < -3)
+assert(patch(0))
+arena.sync([])
+let squad = new Game(1, players.slice(0, 2), arena)
+squad.s.ps = squad.s.ps.slice(0, 3)
+const [helper, friend, foe] = squad.s.ps
+for (let [i, q] of squad.s.ps.entries())
+  Object.assign(q, { x: i, z: 0, y: 0, g: true, gliding: false })
+friend.hp = 0
+mod.exports.finishHit(squad.s, friend, foe)
+assert(friend.down)
+squad.inputs.p0.open = true
+for (let i = 0; i < 62; i++) squad.step(0.05)
+assert(!friend.down && friend.hp === 50)
+mod.exports.ping(squad.s, helper, arena, 0, -0.5)
+assert(helper.ping.until > squad.s.time)
+Object.assign(squad.inputs.p0, { open: false, dz: 1, run: true })
+squad.step(0.04)
+squad.inputs.p0.crouch = true
+squad.step(0.04)
+assert(helper.slide > 0)
+console.log(
+  'Edit permissions, window shots, safe door, revive, ping and slide OK',
+)
+arena.sync([])
+let practice = new Game(5, players.slice(0, 1), arena)
+let builder = practice.s.ps[0]
+Object.assign(builder, { x: 0, y: 3, z: 0, g: true })
+practice.s.bs = [
+  { uid: 1, k: 2, x: 0, y: 3, z: 0, r: 0, hp: 135, team: 0 },
+  { uid: 2, k: 3, x: 4, y: 0, z: 0, r: 0, hp: 135, team: 0 },
+]
+assert(mod.exports.applyEdit(practice, 'p0', { uid: 1, mask: 1 }))
+assert.equal(arena.ray(new V(-1, 5, -1), new V(0, -1, 0), 4).idx, -1)
+assert.equal(arena.ray(new V(1, 5, -1), new V(0, -1, 0), 4).idx, 0)
+assert(mod.exports.applyEdit(practice, 'p0', { uid: 2, mask: 3 }))
+assert.equal(practice.s.bs[1].r, 3)
+console.log('Floor quadrants and stair rotation OK')

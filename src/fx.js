@@ -1,3 +1,4 @@
+import { guns } from './weapons'
 import * as T from 'three'
 const rand = Math.random
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -101,9 +102,9 @@ export function visuals(scene, camera, sound) {
     let from = new T.Vector3(...a),
       to = new T.Vector3(...b)
     if (local) {
-      kick = p?.w ? 0.087 : 0.036
+      kick = guns[p?.w]?.recoil || 0.036
       flash.position.copy(from)
-      flash.intensity = p?.w ? 30 : 17
+      flash.intensity = kick > 0.06 ? 30 : 17
       spray(flash.position, 10, [0xfffd9e, 0xff7d24], 2, 4, 0.035)
       const yaw = p?.yaw || 0
       const casing = from
@@ -118,7 +119,7 @@ export function visuals(scene, camera, sound) {
         gravity: 12,
         size: 0.049,
       })
-      sound(p?.w ? 'boom' : 'fire')
+      sound(kick > 0.06 ? 'boom' : 'fire')
     }
     spray(
       to,
@@ -145,14 +146,14 @@ export function visuals(scene, camera, sound) {
       let id = [b.k, b.r, b.x, b.y, b.z].join()
       builds.set(id, b)
       if (!seen.has(id)) {
-        for (let j = -2; j <= 2; j++)
+        for (let j = -2; j <= 2; j += 2)
           spray(
             new T.Vector3(
               b.x + (b.r % 2 ? 0 : j),
               b.y + (b.k === 1 ? 1.5 : 0.12),
               b.z + (b.r % 2 ? j : 0),
             ),
-            6,
+            3,
             [0x6cffff, 0xffffff, 0x55baff],
             3,
             5,

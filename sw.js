@@ -1,4 +1,4 @@
-const cacheId = 'skybreak-v7'
+const cacheId = 'skybreak-v9'
 const assets = [
   './',
   'index.html',

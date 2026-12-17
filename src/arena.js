@@ -1,3 +1,4 @@
+import { editedGeometry, wallRange, floorHole } from './edit'
 import * as T from 'three'
 import { mesh, group } from './model'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
@@ -14,10 +15,42 @@ import { wood, blocks, meadow, tufts } from './materials'
 const cube = new T.BoxGeometry(),
   preview = new T.MeshBasicMaterial({
     color: 0x35ddff,
-    opacity: 0.48,
+    opacity: 0.16,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
     transparent: true,
     depthWrite: false,
   })
+const lineMaterial = new T.LineBasicMaterial({
+  color: 0x87faff,
+  transparent: true,
+  opacity: 0.9,
+  depthWrite: false,
+})
+const cutaway = wood.clone()
+cutaway.transparent = true
+cutaway.opacity = 0.16
+cutaway.depthWrite = false
+// Transform the view segment into the unit cube, including sloped pieces.
+const cubeBounds = new T.Box3(new V(-0.5, -0.5, -0.5), new V(0.5, 0.5, 0.5))
+const localEye = new V(),
+  localEnd = new V(),
+  intersection = new V(),
+  segment = new T.Ray()
+function obstructs(piece, eye, target) {
+  const inv = piece.userData.inverse
+  localEye.copy(eye).applyMatrix4(inv)
+  if (cubeBounds.containsPoint(localEye)) return true
+  localEnd.copy(target).applyMatrix4(inv)
+  segment.origin.copy(localEye)
+  segment.direction.subVectors(localEnd, localEye).normalize()
+  return (
+    segment.intersectBox(cubeBounds, intersection) !== null &&
+    intersection.distanceToSquared(localEye) <
+      localEnd.distanceToSquared(localEye)
+  )
+}
 export function placement(p, k, bs = []) {
   let r = Math.round(p.yaw / (Math.PI / 2)),
     u = direction((r * Math.PI) / 2),
@@ -86,7 +119,11 @@ export function canBuild(b, players, bs) {
   )
 }
 function shape(b, o) {
-  o.position.set(b.x, b.y + (b.k === 2 ? -0.07 : 1.5), b.z)
+  o.position.set(
+    b.x,
+    b.y + (b.k === 2 ? (b.y === 0 ? -0.044 : -0.07) : 1.5),
+    b.z,
+  )
   o.rotation.set(b.k === 3 ? 0.6435011 : 0, (b.r * Math.PI) / 2, 0, 'YXZ')
   // ramp rises toward local -Z
 
@@ -102,6 +139,10 @@ export class Arena {
     this.parts = []
     this.ghost = mesh(this.root, cube, preview, 0, 0, 0)
     this.ghost.visible = false
+    this.edges = new T.LineSegments(new T.EdgesGeometry(cube), lineMaterial)
+    this.ghost.add(this.edges)
+    this.ghost.renderOrder = 4
+    this.edges.renderOrder = 5
     let seed = 546,
       rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647
     let s = this.size,
@@ -283,20 +324,55 @@ export class Arena {
     bs.forEach((b, i) => {
       let o =
         this.parts[i] ?? (this.parts[i] = mesh(this.root, cube, wood, 0, 0, 0))
+      o.geometry = editedGeometry(b, cube)
       shape(b, o)
+      o.userData.inverse ??= new T.Matrix4()
+      o.userData.inverse.copy(o.matrixWorld).invert()
       o.castShadow = o.receiveShadow = true
     })
+  }
+  // Only change the local render material. Movement and bullet collisions stay solid.
+  clearSight(eye, center) {
+    const lower = center.clone()
+    lower.y -= 0.84
+    const upper = center.clone()
+    upper.y += 0.45
+    const front = lower.clone().lerp(eye, 0.13)
+    for (const piece of this.parts) {
+      const close = piece.position.distanceToSquared(center) < 100
+      const obscured =
+        close &&
+        (obstructs(piece, eye, center) ||
+          obstructs(piece, eye, upper) ||
+          obstructs(piece, eye, lower) ||
+          obstructs(piece, eye, front))
+      piece.material = obscured ? cutaway : wood
+    }
   }
   ghostAt(p, k, players) {
     this.ghost.visible = !!k
     if (!k) return true
     const b = placement(p, k, this.builds)
+    if (
+      this.builds.some(
+        (o) =>
+          o.k === k &&
+          o.x === b.x &&
+          o.y === b.y &&
+          o.z === b.z &&
+          (k !== 3 || o.r === b.r),
+      )
+    ) {
+      this.ghost.visible = false
+      return true
+    }
     const ok = canBuild(b, players, this.builds) && p.mats > 0
+    lineMaterial.color.setHex(ok ? 0x8ffaff : 0xff6379)
     preview.color.setHex(ok ? 0x35ddff : 0xff3050)
     shape(b, this.ghost)
     return ok
   }
-  ray(origin, dir, limit = 150) {
+  ray(origin, dir, limit = 150, includeBuilds = true) {
     let ray = new T.Ray(origin, dir),
       point = new V(),
       dist = limit,
@@ -311,7 +387,7 @@ export class Arena {
         }
       }
     let hit = new T.Raycaster(origin, dir, 0, dist).intersectObjects(
-      [this.floor, ...this.parts],
+      includeBuilds ? [this.floor, ...this.parts] : [this.floor],
       false,
     )[0]
     if (hit) {
@@ -327,6 +403,7 @@ export class Arena {
       if (
         b.k !== 1 ||
         !wallFootprint(b, p.x, p.z) ||
+        !wallRange(b, p.x, p.z, p.y, p.crouch ? 1.59 : 2.14) ||
         p.y >= b.y + 3 ||
         p.y + (p.crouch ? 1.59 : 2.14) <= b.y
       )
@@ -358,7 +435,8 @@ export class Arena {
           b.k === 1 &&
           p.y < b.y + 3 &&
           p.y + (p.crouch ? 1.59 : 2.14) > b.y &&
-          wallFootprint(b, x, z)
+          wallFootprint(b, x, z) &&
+          wallRange(b, x, z, p.y, p.crouch ? 1.59 : 2.14)
         )
           return false
       return true
@@ -379,11 +457,21 @@ export class Arena {
         z = p.z - b.z
       if (b.k === 1) {
         if (!wallFootprint(b, p.x, p.z)) continue
+        if (
+          b.mask &&
+          !wallRange(b, p.x, p.z, p.y, p.crouch ? 1.59 : 2.14) &&
+          p.y < b.y + 3
+        ) {
+          if (wallRange(b, p.x, p.z, p.y, (p.crouch ? 1.59 : 2.14) + 0.25))
+            ceil = Math.min(ceil, b.y + 2.2 - (p.crouch ? 1.59 : 2.14))
+          continue
+        }
         if (p.y >= b.y + 3 - 0.01) floor = Math.max(floor, b.y + 3)
         else if (p.y < b.y)
           ceil = Math.min(ceil, b.y - (p.crouch ? 1.59 : 2.14))
         continue
       }
+      if (b.k === 2 && floorHole(b, p.x, p.z)) continue
       if (Math.abs(x) > 2.07 || Math.abs(z) > 2.07) continue
       let h =
         b.y + (b.k === 3 ? 1.5 + 0.75 * [-z, -x, z, x][b.r] : b.k === 1 ? 3 : 0)
@@ -407,6 +495,9 @@ export class Arena {
   }
   dispose() {
     this.floor.material.dispose()
+    this.edges.removeFromParent()
+    this.edges.geometry.dispose()
+    for (let o of this.parts) o.removeFromParent()
     this.root.removeFromParent()
     this.root.traverse((o) => {
       if (o.geometry && o.geometry !== cube) {

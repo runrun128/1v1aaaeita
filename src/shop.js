@@ -1,3 +1,4 @@
+import { weapon } from './weapons'
 import { emoteNames } from './emotes'
 import * as T from 'three'
 import { avatar, skins } from './model'
@@ -87,6 +88,30 @@ function preview(detail, x) {
   previewFrame = requestAnimationFrame(tick)
 }
 
+export function weaponPicture(id) {
+  const key = 'gun' + id
+  if (!pictures.has(key)) {
+    renderer ??= new T.WebGLRenderer({ antialias: true, alpha: true })
+    renderer.setSize(240, 100)
+    const scene = new T.Scene(),
+      cam = new T.OrthographicCamera(-0.91, 0.91, 0.38, -0.38, 0.01, 8)
+    const model = weapon(id)
+    model.rotation.set(0.09, 1.39, 0.1)
+    const box = new T.Box3().setFromObject(model)
+    const size = box.getSize(new T.Vector3())
+    const scale = Math.min(1.7 / size.x, 0.69 / size.y)
+    model.scale.setScalar(scale)
+    model.position.copy(box.getCenter(new T.Vector3())).multiplyScalar(-scale)
+    scene.add(model, new T.HemisphereLight(0xffffff, 0x99baff, 2.3))
+    const sun = new T.DirectionalLight(0xffffff, 2.6)
+    sun.position.set(3, 4, 4)
+    scene.add(sun)
+    cam.position.z = 3
+    renderer.render(scene, cam)
+    pictures.set(key, renderer.domElement.toDataURL())
+  }
+  return pictures.get(key)
+}
 function portrait(x) {
   const pic = x.type === 'emote' ? x.sku + '-' + profile.skin : x.sku
   if (pictures.has(pic)) return pictures.get(pic)

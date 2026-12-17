@@ -1,3 +1,6 @@
+import { finishHit, aid, rescue, slide } from './team'
+import { guns, gunIds } from './weapons'
+import { fillChests, supplies, botLoot } from './supplies'
 import { emoteNames } from './emotes'
 import { V, clamp, direction, placement, canBuild } from './arena'
 export const modes = [
@@ -8,11 +11,15 @@ export const modes = [
     'タイマン',
     '建築練習',
   ],
-  ammo = [30, 6],
+  ammo = guns.map((g) => g?.capacity || 0),
   lengths = [1, 2, 3, 4, 1, 1]
 export const isRoyale = (mode) => mode >= 0 && mode <= 3
 export const capacity = (mode) => Math.floor(16 / lengths[mode]) * lengths[mode]
 export const empty = () => ({
+  open: false,
+  take: 0,
+  target: -1,
+  drink: 0,
   dx: 0,
   dz: 0,
   yaw: 0,
@@ -28,7 +35,11 @@ export function input(d) {
     dz: num(d.dz, -1, 1),
     yaw: num(d.yaw, -1e6, 1e6),
     pitch: num(d.pitch, -1.35, 1.35),
-    w: d.w === 2 ? 2 : d.w === 1 ? 1 : 0,
+    w: num(d.w, -1, 6) | 0,
+    open: !!d.open,
+    take: num(d.take, 0, 1e7) | 0,
+    target: num(d.target, -1, 1e7) | 0,
+    drink: num(d.drink, 0, 1e7) | 0,
     k: num(d.k, 0, 3) | 0,
     e: num(d.e, 0, emoteNames.length - 1) | 0,
     j: !!d.j,
@@ -45,6 +56,7 @@ export class Game {
     this.arena = arena
     this.inputs = Object.create(null)
     this.events = []
+    this.pieceId = 0
     let size = lengths[mode],
       count = isRoyale(mode) ? capacity(mode) : mode === 4 ? 2 : members.length
     this.s = { mode, ps: [], bs: [], time: 0, r: arena.size * 1.45, win: -1 }
@@ -77,7 +89,14 @@ export class Game {
         z,
         y: isRoyale(mode) ? 28 : 0,
         gliding: isRoyale(mode),
-        boost: false,
+        shield: isRoyale(mode) ? 0 : 50,
+        bag: guns.map((g) => !!g && !isRoyale(mode)),
+        reserve: [0, 0, 0, 0],
+        pots: 0,
+        drinking: 0,
+        progress: 0,
+        lastTake: 0,
+        lastDrink: 0,
         crouch: false,
         running: false,
         yaw: a,
@@ -86,32 +105,19 @@ export class Game {
         g: !isRoyale(mode),
         hp: isRoyale(mode) ? 100 : 150,
         kills: 0,
-        mag: [...ammo],
-        w: 0,
+        mag: isRoyale(mode) ? ammo.map(() => 0) : [...ammo],
+        w: isRoyale(mode) ? 2 : 0,
         re: 0,
         cd: 0,
         e: 0,
         walk: false,
-        mats: mode === 5 ? 999 : 60,
+        mats: isRoyale(mode) ? 0 : mode === 5 ? 999 : 60,
       }
       this.s.ps.push(p)
-      this.inputs[p.id] = { ...empty(), yaw: a }
+      this.inputs[p.id] = { ...empty(), yaw: a, w: p.w }
     }
     if (isRoyale(mode)) {
-      const drops = (this.s.drops = [])
-      for (let i = 0; i < 52; i++) {
-        let x, z
-        do {
-          x = Math.random() * 94 - 47
-          z = Math.random() * 94 - 47
-        } while (
-          arena.obs.some(
-            (o) => Math.abs(o.x - x) < o.w + 1 && Math.abs(o.z - z) < o.d + 1,
-          ) ||
-          drops.some((o) => dist(o, { x, z }) < 3)
-        )
-        drops.push({ x, z, type: i % 3, id: i })
-      }
+      fillChests(this.s, arena)
       this.s.phase = 1
     }
   }
@@ -138,7 +144,8 @@ export class Game {
     if (victim) {
       amount = Math.min(35, victim.hp)
       victim.hp -= amount
-      if (!victim.hp) p.kills++
+      victim.shield = Math.max(0, victim.shield - amount)
+      finishHit(s, victim, p)
     } else if (hit.resource || hit.idx >= 0) {
       if (hit.idx >= 0) {
         const wall = s.bs[hit.idx]
@@ -165,10 +172,12 @@ export class Game {
     ])
   }
   shoot(p) {
+    const spec = guns[p.w]
+    if (!spec || !p.bag[p.w]) return
     let s = this.s,
       dir = direction(p.yaw, p.pitch),
       origin = new V(p.x, p.y + (p.crouch ? 0.93 : 1.43), p.z),
-      hit = this.arena.ray(origin, dir, p.w ? 24 : 130),
+      hit = this.arena.ray(origin, dir, spec.range),
       target,
       head = false
     for (let q of s.ps)
@@ -179,7 +188,7 @@ export class Game {
         if (
           t > 0 &&
           t < hit.dist &&
-          Math.hypot(point.x, point.z) < (p.w ? 0.88 : 0.45) &&
+          Math.hypot(point.x, point.z) < (p.w === 1 ? 0.88 : 0.45) &&
           Math.abs(point.y) < (q.crouch ? 0.7 : 1.04)
         ) {
           target = q
@@ -187,18 +196,20 @@ export class Game {
           head = point.y > (q.crouch ? 0.28 : 0.57)
         }
       }
-    const before = target?.hp ?? 0
+    const before = target?.hp ?? 0,
+      shieldBefore = target?.shield || 0
     if (target && s.mode !== 5) {
-      target.hp = Math.max(
-        0,
-        target.hp -
-          (p.boost ? 1.25 : 1) *
-            (p.bot ? 10 : p.w ? (head ? 110 : 78) : head ? 43 : 25),
-      )
-      if (!target.hp) p.kills++
+      const damage = p.bot
+        ? Math.min(20, Math.ceil(spec.damage * 0.38))
+        : head
+          ? spec.head
+          : spec.damage
+      target.hp = Math.max(0, target.hp - damage)
+      target.shield = Math.max(0, target.shield - damage)
+      finishHit(s, target, p)
     } else if (!target && hit.idx >= 0) {
       let b = s.bs[hit.idx]
-      b.hp -= p.w ? 80 : 34
+      b.hp -= Math.max(18, spec.damage + 9)
       if (b.hp <= 0) {
         s.bs.splice(hit.idx, 1)
         this.arena.sync(s.bs)
@@ -211,7 +222,7 @@ export class Game {
       target?.id,
       head,
       Math.round(before - (target?.hp ?? 0)),
-      before > 100 && target?.hp <= 100,
+      shieldBefore > 0 && !target?.shield,
     ])
   }
   step(dt) {
@@ -235,6 +246,11 @@ export class Game {
     for (let p of s.ps) {
       if (!p.hp) continue
       let d = this.inputs[p.id]
+      if (p.down) {
+        aid(p, d, s, this.arena, dt)
+        this.arena.move(p, 0, 0, dt)
+        continue
+      }
       if (p.bot) {
         let q = s.ps
           .filter((q) => q.hp && q.team !== p.team)
@@ -254,6 +270,19 @@ export class Game {
           d.fire = false
         }
       }
+      if (p.bot && isRoyale(s.mode)) botLoot(p, s, d, this.arena)
+      if (p.bot && s.mode > 0 && s.mode < 4) {
+        let q = s.ps.find((o) => o.team === p.team && o.down && o.hp)
+        if (q) {
+          d.yaw = Math.atan2(p.x - q.x, p.z - q.z)
+          d.dz = rescue(p, s, this.arena) ? 0 : 1
+          d.dx = 0
+          d.fire = false
+          d.j = false
+          d.open = true
+        }
+      }
+      slide(p, d, s)
       p.yaw = d.yaw
       p.pitch = d.pitch
       p.e = d.e
@@ -274,69 +303,89 @@ export class Game {
             dt) /
           Math.max(1, Math.hypot(d.dx, d.dz)),
         u = direction(d.yaw)
+      if (p.slide > 0) {
+        speed =
+          ((4 + 12 * p.slide) * dt) / (Math.hypot(p.glideX, p.glideZ) || 1)
+        p.slide = Math.max(0, p.slide - dt)
+      }
       if (p.g && d.j) p.v = 8.8
       this.arena.move(
         p,
-        (u.x * d.dz - u.z * d.dx) * speed,
-        (u.z * d.dz + u.x * d.dx) * speed,
+        (p.slide ? p.glideX : u.x * d.dz - u.z * d.dx) * speed,
+        (p.slide ? p.glideZ : u.z * d.dz + u.x * d.dx) * speed,
         dt,
       )
       if (p.gliding) {
         if (!p.g) continue
         p.gliding = false
       }
-      if (isRoyale(s.mode) && p.y < 1.7) {
-        let idx = s.drops.findIndex(
-          (o) =>
-            dist(o, p) < 1.65 &&
-            (o.type === 0 ? p.hp < 150 : o.type === 1 ? !p.boost : true),
-        )
-        if (idx >= 0) {
-          let [o] = s.drops.splice(idx, 1)
-          if (o.type === 0) p.hp = Math.min(150, p.hp + 50)
-          if (o.type === 1) p.boost = true
-          if (o.type === 2) p.mats += 30
-          p.pickup = o.id
-          p.pickTime = s.time
-          p.pickType = o.type
-        }
-      }
-      if (Math.hypot(p.x, p.z) > s.r && s.mode !== 5)
+
+      if (Math.hypot(p.x, p.z) > s.r && s.mode !== 5) {
         p.hp = Math.max(0, p.hp - dt * 12)
-      if (p.w !== d.w) {
+        p.shield = Math.max(0, p.shield - dt * 12)
+      }
+      if (!p.hp) {
+        finishHit(s, p)
+        continue
+      }
+      if (s.mode > 0 && s.mode < 4 && aid(p, d, s, this.arena, dt)) continue
+      if (isRoyale(s.mode)) supplies(s, p, d, this.arena, dt)
+      if (p.w !== d.w && (d.w === 2 || p.bag[d.w])) {
         p.w = d.w
         p.re = 0
       }
       p.cd -= dt
-      if (p.re > 0) {
+      const spec = guns[p.w]
+      const finite = isRoyale(s.mode)
+      if (p.drinking || p.progress) continue
+      if (p.re > 0 && spec) {
         p.re = Math.max(0, p.re - dt)
-        if (!p.re) p.mag[p.w] = ammo[p.w]
+        if (!p.re) {
+          const amount = Math.min(
+            spec.capacity - p.mag[p.w],
+            finite ? p.reserve[spec.kind] : Infinity,
+          )
+          p.mag[p.w] += amount
+          if (finite) p.reserve[spec.kind] -= amount
+        }
       }
       if (!d.k && p.w === 2) {
         if (d.fire && p.cd <= 0 && !p.e) {
           p.cd = 0.52
           this.harvest(p)
         }
-      } else if (d.k && d.fire && p.cd <= 0 && p.mats) {
+      } else if (d.k && d.fire && (p.buildDelay || 0) <= s.time && p.mats) {
         let b = placement(p, d.k, s.bs)
         if (canBuild(b, s.ps, s.bs)) {
           if (s.bs.length >= 260) s.bs.shift()
+          b.uid = ++this.pieceId
+          b.team = p.team
+          b.initial = b.r
           s.bs.push(b)
           this.arena.sync(s.bs)
           if (s.mode !== 5) p.mats--
+          p.buildDelay = s.time + 0.1
         }
-        p.cd = 0.18
-      } else if (!d.k && !p.re && !p.e) {
-        if ((d.reload || !p.mag[p.w]) && p.mag[p.w] < ammo[p.w])
-          p.re = p.w ? 1.8 : 1.35
-        else if (d.fire && p.cd <= 0) {
+      } else if (!d.k && !p.re && !p.e && spec && p.bag[p.w]) {
+        if (
+          (d.reload || !p.mag[p.w]) &&
+          p.mag[p.w] < spec.capacity &&
+          (!finite || p.reserve[spec.kind])
+        )
+          p.re = spec.reload
+        else if (d.fire && p.cd <= 0 && p.mag[p.w] > 0) {
           this.shoot(p)
           p.mag[p.w]--
-          p.cd = p.bot ? 0.49 : p.w ? 0.72 : 0.115
+          p.cd = p.bot ? Math.max(0.49, spec.delay) : spec.delay
         }
       }
     }
-    let teams = new Set(s.ps.filter((p) => p.hp).map((p) => p.team))
+    let teams = new Set(s.ps.filter((p) => p.hp && !p.down).map((p) => p.team))
+    for (let q of s.ps)
+      if (q.down && q.hp && !teams.has(q.team)) {
+        q.hp = 0
+        finishHit(s, q)
+      }
     if (
       s.mode !== 5 &&
       (teams.size <= 1 || !s.ps.some((p) => !p.bot && teams.has(p.team)))

@@ -11,22 +11,33 @@ const defaults = {
   Aim: '狙う',
   Space: 'ジャンプ',
   Fire: '射撃・設置',
-  Digit1: 'ライフル',
-  Digit2: 'ショットガン',
-  Digit3: 'ツルハシ',
+  Digit1: 'ツルハシ',
+  Digit2: 'アサルトライフル',
+  Digit3: 'ショットガン',
+  Digit4: 'SMG',
+  Digit5: 'スナイパー',
+  Digit6: 'ピストル',
+  Digit7: 'ヘビーライフル',
+  KeyG: '宝箱を開く（長押し）',
+  KeyT: '拾う',
+  KeyH: 'シールドを飲む',
   KeyR: 'リロード',
   KeyQ: '壁',
   KeyE: '床',
   KeyF: '階段',
   KeyB: 'エモート',
+  KeyV: '建築編集',
+  KeyP: 'ピン',
 }
 const buttons = {
   Space: 0,
   KeyR: 2,
   KeyB: 3,
-  Digit1: 4,
-  Digit2: 5,
-  Digit3: 12,
+  Digit1: 12,
+  Prev: 4,
+  Next: 5,
+  KeyG: 1,
+  KeyH: 8,
   Fire: 7,
   ShiftLeft: 10,
   KeyC: 11,
@@ -73,9 +84,58 @@ function reset() {
 }
 reset()
 try {
-  Object.assign(keymap, JSON.parse(localStorage.sbKeys || '{}'))
-  Object.assign(padmap, JSON.parse(localStorage.sbPad || '{}'))
+  const old = JSON.parse(localStorage.sbKeys || '{}'),
+    pad = JSON.parse(localStorage.sbPad || '{}')
+  if (old.Digit1 && !old.Digit7) {
+    const a = ['Digit1', 'Digit2', 'Digit3']
+    if (a.some((k) => old[k] !== k))
+      [old.Digit1, old.Digit2, old.Digit3] = [
+        old.Digit3,
+        old.Digit1,
+        old.Digit2,
+      ]
+  }
+  if (pad.Digit3) {
+    pad.Prev = pad.Digit1
+    pad.Next = pad.Digit2
+    pad.Digit1 = pad.Digit3
+    delete pad.Digit2
+    delete pad.Digit3
+  }
+  for (const k of Object.keys(defaults))
+    if (!old[k] && Object.values(old).includes(k)) {
+      let code = [
+        'KeyX',
+        'KeyZ',
+        'KeyV',
+        'KeyN',
+        'KeyM',
+        'KeyJ',
+        'KeyU',
+        'KeyO',
+        'KeyP',
+        'KeyL',
+        'KeyK',
+        'KeyY',
+        'KeyI',
+        'KeyD',
+        'KeyF',
+        'KeyR',
+        'KeyC',
+        'KeyQ',
+        'KeyW',
+        'KeyS',
+        'KeyA',
+      ].find(
+        (c) =>
+          !Object.values(old).includes(c) && !Object.values(keymap).includes(c),
+      )
+      if (code) keymap[k] = code
+    }
+  Object.assign(keymap, old)
+  Object.assign(padmap, pad)
 } catch {}
+export const padName = (k) => labels[padmap[k]]
 export const keyName = (k) =>
   keymap[k]
     .replace(/^Key|^Digit/, '')
@@ -102,7 +162,7 @@ export function controls({ modal, item, action, look, playing, back }) {
     }
     $('body').append(range)
     item(
-      'ゲームパッドは左スティックで移動、右で視点。十字キーでメニュー移動、Aで決定、Bで戻る。',
+      'パッドはLB・RBで武器変更。宝箱ボタンの短押しで拾う。十字キーでメニュー移動、Aで決定、Bで戻る。',
     )
     let table = document.createElement('div')
     table.className = 'bindings'
@@ -252,15 +312,12 @@ export function controls({ modal, item, action, look, playing, back }) {
     let el = e.target.closest('[data-key]'),
       slot = e.target.closest('#guns b')
     if (slot) {
-      action(
-        ['Digit1', 'Digit2', 'Digit3', 'KeyQ', 'KeyE', 'KeyF'][
-          +slot.dataset.slot
-        ],
-      )
+      action(slot.dataset.slot)
       return
     }
     if (el) {
-      set(el.dataset.key, true)
+      el.pressKey = el.dataset.key
+      set(el.pressKey, true)
       el.setPointerCapture(e.pointerId)
       if (el.dataset.key !== 'Fire') return
     } else hud.setPointerCapture(e.pointerId)
@@ -305,7 +362,8 @@ export function controls({ modal, item, action, look, playing, back }) {
           $('knob').style.transform = ''
         }
         looks.delete(e.pointerId)
-        set(e.target.closest('[data-key]')?.dataset.key, false)
+        const el = e.target.closest('[data-key]')
+        set(el?.pressKey || el?.dataset.key, false)
       }
   function poll(dt) {
     let pad = [...(navigator.getGamepads?.() || [])].find(Boolean),

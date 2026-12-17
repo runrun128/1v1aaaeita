@@ -1,9 +1,14 @@
+import { scope } from './scope'
+import { editTarget, editor, applyEdit } from './edit'
+import { ping, rescue } from './team'
 import { emoteNames as names } from './emotes'
-import { shop, profile, earn } from './shop'
+import { shop, profile, earn, weaponPicture } from './shop'
 import { axes, gliders } from './gear'
-import { lootView, colors, rewards } from './loot'
+import { lootView, colors } from './loot'
+import { guns, gunIds, itemName, types } from './weapons'
+import { targetItem, OPEN_TIME } from './supplies'
 import { visuals, playSound } from './fx'
-import { controls, touch, keyName } from './controls'
+import { controls, touch, keyName, padName } from './controls'
 import * as T from 'three'
 import { avatar, skins, mesh } from './model'
 import { Arena, direction, clamp, V } from './arena'
@@ -221,6 +226,16 @@ function change(id) {
 }
 function receive(m, id) {
   if (net.host) {
+    if (m.type === 'edit' && sim && sim.s.win === -1) {
+      const ok = applyEdit(sim, id, m.request)
+      net.send({ type: 'edited', ok }, id)
+      return
+    }
+    if (m.type === 'pin' && sim) {
+      let q = sim.s.ps.find((o) => o.id === id)
+      if (q) ping(sim.s, q, arena, m.yaw, m.pitch)
+      return
+    }
     if (m.type === 'profile') {
       let p = {
         id,
@@ -245,6 +260,10 @@ function receive(m, id) {
       sim.inputs[id] = input(m.d)
     return
   }
+  if (m.type === 'edited')
+    toast(
+      m.ok ? '編集しました' : '編集できません。距離と周囲を確認してください',
+    )
   if (m.type === 'room') {
     party = m.party
     mode = m.mode
@@ -421,15 +440,31 @@ $('help').onclick = () => {
   item(
     'iPad は左スティックで移動、右側をドラッグで視点操作。下の装備をタップして射撃・設置します。⚙ で感度とキーを設定できます。',
   )
-  item('3 ツルハシ　 /　木・木箱・建築に近づいて攻撃すると木材を獲得できます。')
+  item('1 ツルハシ　 /　木・木箱・建築に近づいて攻撃すると木材を獲得できます。')
+  item(
+    keyName('KeyG') +
+      ' 長押しで開封　 /　' +
+      keyName('KeyT') +
+      ' 拾う　 /　' +
+      keyName('KeyH') +
+      ' シールド使用',
+  )
   item('C しゃがみ切替　 /　右クリック 長押しで狙う')
   item(
-    'ソロからスクワッドまではバトル・ロワイアルです。降下中も移動できます。青は回復、金は武器強化、緑は木材。接近で自動取得。',
+    'ソロからスクワッドまではバトル・ロワイアルです。降下中も移動できます。金色の宝箱に近づいて長押しで開封。地面の武器・弾薬・ポーションは1つずつ拾います。',
   )
   item('初期設定　WASD　移動　 /　Shift　ダッシュ　 /　Space　ジャンプ')
   item('マウス　視点　 /　左クリック　射撃・設置')
-  item('1　ライフル　 /　2　ショットガン　 /　R　リロード')
-  item('Q　壁　 /　E　床　 /　F　階段　 /　1・2　建築解除')
+  item('2〜7　武器　 /　R　リロード　 /　1　ツルハシ')
+  item('Q　壁　 /　E　床　 /　F　階段　 /　1〜7　建築解除')
+  item(
+    keyName('KeyV') + '　建築編集　 /　' + keyName('KeyP') + '　チームのピン',
+  )
+  item(
+    'ダッシュ中にしゃがむとスライディング。ダウンした味方の近くで ' +
+      keyName('KeyG') +
+      ' を3秒長押しで蘇生。スナイパーやヘビーライフルは照準でスコープを使用。',
+  )
   item('B　エモート　 /　Esc　メニュー')
   item('動くとエモートを終了します。味方は水色のマーカーで表示されます。')
 }
@@ -485,7 +520,7 @@ function begin(s) {
   sound('start')
   friends.forEach((o) => (o.visible = false))
   hero.visible = false
-  d = { ...empty(), yaw: self().yaw, pitch: -0.045 }
+  d = { ...empty(), w: self().w, yaw: self().yaw, pitch: -0.045 }
   ctl.clear()
   for (let id of ['back', 'platform', 'home', 'modal']) $(id).hidden = true
   $('hud').hidden = false
@@ -499,6 +534,8 @@ function begin(s) {
   if (net.host) lock()
 }
 function home() {
+  scope(0)
+  clearPins()
   loot.reset()
   fx.reset()
   out = []
@@ -536,9 +573,35 @@ function leave() {
   home()
   update()
 }
+function edit() {
+  const p = self()
+  if (!p.hp || p.gliding || p.down) return
+  const b = editTarget(p, state.bs, d.yaw, d.pitch)
+  if (!b) return toast('近くの自分か味方の建築に向いてください')
+  editor(b, p, modal, item, (request) => {
+    if (!state || state.win !== -1) return
+    if (net.host) {
+      if (!applyEdit(sim, net.id, request))
+        return toast('全マスの削除や、プレイヤーに重なる編集はできません')
+      toast('編集しました')
+    } else net.send({ type: 'edit', request })
+    close()
+  })
+}
+function mark() {
+  const p = self()
+  if (net.host) ping(state, p, arena, d.yaw, d.pitch)
+  else net.send({ type: 'pin', yaw: d.yaw, pitch: d.pitch })
+  tone(1150)
+}
 function pause() {
   modal('メニュー')
   item('試合に戻る', close, 'yellow')
+  item('建築編集', edit)
+  item('ピンを置く', () => {
+    mark()
+    close()
+  })
   item('操作ガイド', $('help').onclick)
   item('キー設定・感度', ctl.settings)
   item(net.host ? '全員でロビーへ戻る' : '退室してロビーへ', leave)
@@ -565,11 +628,37 @@ ctl = controls({
   action: (k) => {
     if (!playing()) return
     if (k === 'Escape') pause()
+    if (k === 'KeyV') return edit()
+    if (k === 'KeyP') return mark()
     if (k === 'KeyB') emotes()
     if (k === 'KeyC') d.crouch = !d.crouch
     if (k === 'Fire') fireUntil = performance.now() + 80
-    if (['Digit1', 'Digit2', 'Digit3'].includes(k)) {
-      d.w = +k.at(-1) - 1
+    const p = self()
+    if (k === 'KeyT' || (k === 'KeyG' && device?.pad)) {
+      let o = isRoyale(mode) ? targetItem(p, state.drops, arena) : null
+      if (o?.type) {
+        d.target = o.id
+        d.take++
+      }
+    }
+    if (k === 'KeyH') {
+      d.drink++
+      if (!p.pots) toast('シールドポーションがありません')
+      else if (p.shield >= 50) toast('シールドは満タンです')
+    }
+    if (k === 'Prev' || k === 'Next') {
+      const slots = [2, ...gunIds.filter((i) => p.bag[i])]
+      d.w =
+        slots[
+          (slots.indexOf(d.w) + (k === 'Next' ? 1 : -1) + slots.length) %
+            slots.length
+        ]
+      d.k = 0
+    }
+    if (/^Digit[1-7]$/.test(k)) {
+      let w = [2, ...gunIds][Number(k.slice(5)) - 1]
+      if (w !== 2 && !p.bag[w]) return toast('この武器はまだ持っていません')
+      d.w = w
       d.k = 0
     }
     if (['KeyQ', 'KeyE', 'KeyF'].includes(k))
@@ -668,13 +757,23 @@ function match(dt, t) {
   const { held, x, z } = device
   d.dx = +held('KeyD') - held('KeyA') + x
   d.dz = +held('KeyW') - held('KeyS') + z
+  d.open = held('KeyG')
   d.j = held('Space')
   if (d.j) d.crouch = false
-  d.ads = held('Aim') && d.w !== 2 && !d.k && !p.gliding
+  d.ads =
+    held('Aim') &&
+    d.w !== 2 &&
+    !d.k &&
+    !p.gliding &&
+    !p.down &&
+    !!p.hp &&
+    !p.progress &&
+    !p.drinking &&
+    !p.revive
   d.run = held('ShiftLeft') || (touch && Math.hypot(x, z) > 0.94)
   d.reload = held('KeyR')
   d.fire = held('Fire') || performance.now() < fireUntil
-  if (d.dx || d.dz || d.j || d.fire) d.e = 0
+  if (d.dx || d.dz || d.j || d.fire || d.open || p.drinking) d.e = 0
   sync -= dt
   if (net.host) {
     sim.inputs.host = d
@@ -748,14 +847,30 @@ function match(dt, t) {
     loot.update(state.drops, t)
     if (p.pickup != null && pickup !== p.pickup) {
       pickup = p.pickup
-      toast(rewards[p.pickType])
+      if (p.pickType === 1 && d.w === 2) d.w = p.pickGun
+      toast(
+        p.pickType === 0
+          ? '宝箱を開けた！　近くのアイテムを拾おう'
+          : itemName({
+              type: p.pickType,
+              gun: p.pickGun,
+              amount: guns[p.pickGun]?.capacity * 2,
+            }) + ' を入手',
+      )
       sound('kill')
     }
   }
   low += ((focus.crouch ? 0.5 : 0) - low) * (1 - Math.exp(-22 * dt))
   zoom += ((d.ads ? 1 : 0) - zoom) * (1 - Math.exp(-19 * dt))
+  const optic = d.ads && (focus.w === 4 || focus.w === 6) ? focus.w : 0
+  const scoped = optic && zoom > 0.68
+  scope(scoped ? optic : 0)
   camera.fov +=
-    ((focus.gliding ? 79 : 71 - zoom * 26 + (focus.running ? 4 : 0)) -
+    ((focus.gliding
+      ? 79
+      : 71 -
+        zoom * (focus.w === 4 ? 51 : focus.w === 6 ? 32 : 26) +
+        (focus.running ? 4 : 0)) -
       camera.fov) *
     (1 - Math.exp(-10 * dt))
   camera.updateProjectionMatrix()
@@ -780,24 +895,38 @@ function match(dt, t) {
       ),
     len = offset.length()
   offset.normalize()
-  let limit = arena.ray(start, offset, len).dist
+  // Construction must not move either the camera boom or its look target.
+  let limit = arena.ray(start, offset, len, false).dist
   camDistance = Math.min(
     limit,
     camDistance + (limit - camDistance) * (1 - Math.exp(-dt * 12)),
   )
-  aimLength +=
-    (Math.max(1.7, arena.ray(start, forward).dist) - aimLength) *
-    (1 - Math.exp(-dt * 18))
+  const building = focus === p && d.k && !p.gliding
+  const desiredAim = building
+    ? 12
+    : Math.max(1.7, arena.ray(start, forward).dist)
+  // Smooth inverse distance so a near wall cannot yank the view on a weapon switch.
+  aimLength =
+    1 /
+    (1 / desiredAim +
+      (1 / aimLength - 1 / desiredAim) * Math.exp(-dt * (building ? 9 : 15)))
   camera.position
     .copy(start)
     .addScaledVector(offset, Math.max(0.04, camDistance - 0.17))
   camera.lookAt(start.clone().addScaledVector(forward, aimLength))
+  if (scoped) {
+    const eye = new V(focus.x, focus.y + (focus.crouch ? 0.93 : 1.43), focus.z)
+    camera.position.copy(eye)
+    camera.lookAt(eye.clone().add(forward))
+    models.get(focus.id).visible = false
+  }
+  arena.clearSight(camera.position, start)
   if (camDistance < 1.25) models.get(focus.id).visible = false
   arena.storm.scale.set(state.r, 1, state.r)
   arena.storm.visible = mode !== 5
   const allowed = arena.ghostAt(
     { ...p, yaw: d.yaw },
-    p.hp && !p.gliding ? d.k : 0,
+    p.hp && !p.gliding && !p.down ? d.k : 0,
     state.ps,
   )
   fx.track(state, p, dt)
@@ -837,6 +966,11 @@ function match(dt, t) {
   }
 }
 let out = []
+const pins = new Map()
+function clearPins() {
+  pins.forEach((el) => el.remove())
+  pins.clear()
+}
 function hud(p, f) {
   $('stance').textContent = [
     p.gliding
@@ -846,7 +980,7 @@ function hud(p, f) {
         : p.running
           ? '» ダッシュ'
           : '',
-    p.boost ? '✦ 威力 +25%' : '',
+    p.drinking ? 'シールド使用中　' + p.drinking.toFixed(1) + '秒' : '',
   ]
     .filter(Boolean)
     .join('　')
@@ -870,8 +1004,8 @@ function hud(p, f) {
     '　 ✦ ' +
     p.kills
   $('health').innerHTML = [
-    ['#39cdff', Math.max(0, p.hp - 100), 50],
-    ['#75ea61', Math.min(p.hp, 100), 100],
+    ['#39cdff', p.shield, 50],
+    ['#75ea61', Math.max(0, p.hp - p.shield), 100],
   ]
     .map(
       ([c, v, m]) =>
@@ -884,43 +1018,93 @@ function hud(p, f) {
         '</span></div>',
     )
     .join('')
+  const battle = isRoyale(mode),
+    spec = guns[p.w],
+    wood = mode === 5 ? '∞' : p.mats
+  const prompt = $('interact'),
+    o = battle ? targetItem(p, state.drops, arena) : null
+  const friend = rescue(p, state, arena)
+  prompt.hidden = !!p.down || !(friend || o)
+  if (friend) {
+    prompt.dataset.key = 'KeyG'
+    prompt.textContent =
+      (touch ? '' : device.pad ? padName('KeyG') : keyName('KeyG')) +
+      '　長押しで蘇生　' +
+      friend.name
+    prompt.style.setProperty('--progress', (100 * (p.revive || 0)) / 3 + '%')
+  } else if (o) {
+    const key = o.type ? 'KeyT' : 'KeyG'
+    const label = touch ? '' : device.pad ? padName('KeyG') : keyName(key)
+    prompt.dataset.key = key
+    prompt.textContent =
+      label + '　' + (o.type ? itemName(o) + ' を拾う' : '長押しで宝箱を開く')
+    prompt.style.setProperty('--progress', (100 * p.progress) / OPEN_TIME + '%')
+  }
+  const slot = (key, name, on = false, color = '') =>
+    '<b data-slot="' +
+    key +
+    '" class="' +
+    (on ? 'on' : '') +
+    '" style="border-bottom-color:' +
+    color +
+    '">' +
+    (touch || device.pad ? '' : keyName(key) + ' ') +
+    name +
+    '</b>'
+  const list = [2, ...gunIds]
+    .map((w, i) =>
+      w !== 2 && !p.bag[w]
+        ? ''
+        : slot(
+            'Digit' + (i + 1),
+            w === 2 ? 'ツルハシ' : guns[w].short,
+            !d.k && p.w === w,
+            w === 2
+              ? '#b2deff'
+              : '#' + guns[w].color.toString(16).padStart(6, '0'),
+          ),
+    )
+    .join('')
   let equipment =
-    (d.w === 2 && !d.k
-      ? axes[p.axe || 0] + '　木材 ' + (mode === 5 ? '∞' : p.mats)
-      : d.k
-        ? '木材　' + (mode === 5 ? '∞' : p.mats)
-        : p.re
-          ? 'リロード中'
-          : p.mag[p.w] + ' / ∞') +
+    (d.k
+      ? '木材 ' + wood
+      : !spec
+        ? axes[p.axe || 0] + '　木材 ' + wood
+        : spec.name +
+          '　' +
+          (battle ? types[spec.kind] + ' ' : '') +
+          (p.re
+            ? '装填中'
+            : p.mag[p.w] + ' / ' + (battle ? p.reserve[spec.kind] : '∞'))) +
     '<br>' +
-    ['AR', 'SG', 'ツルハシ', '壁', '床', '階段']
-      .map(
-        (s, i) =>
-          '<b data-slot="' +
-          i +
-          '" class="' +
-          (i === (d.k ? d.k + 2 : d.w) ? 'on' : '') +
-          '">' +
-          (touch || device.pad
-            ? ''
-            : keyName(
-                ['Digit1', 'Digit2', 'Digit3', 'KeyQ', 'KeyE', 'KeyF'][i],
-              ) + ' ') +
-          s +
-          '</b>',
-      )
-      .join('')
+    list +
+    (battle ? slot('KeyH', '盾 ×' + p.pots, !!p.drinking, '#30ecff') : '') +
+    '<span class="buildbar">' +
+    ['壁', '床', '階段']
+      .map((name, i) => slot(['KeyQ', 'KeyE', 'KeyF'][i], name, d.k === i + 1))
+      .join('') +
+    '</span>'
   if ($('guns').dataset.current !== equipment) {
     $('guns').dataset.current = equipment
     $('guns').innerHTML = equipment
+    for (const b of $('guns').querySelectorAll('b[data-slot^="Digit"]')) {
+      let i = gunIds[Number(b.dataset.slot.slice(5)) - 2]
+      if (i === undefined) continue
+      let img = new Image()
+      img.src = weaponPicture(i)
+      img.alt = ''
+      b.prepend(img)
+    }
   }
-  $('notice').textContent = !p.hp
-    ? '観戦中　' + f.name
-    : Math.hypot(p.x, p.z) > state.r && mode !== 5
-      ? 'ストームから逃げろ！'
-      : !touch && !device.pad && !document.pointerLockElement
-        ? 'クリックで操作開始'
-        : ''
+  $('notice').textContent = p.down
+    ? 'ダウン中　救助を待とう　' + Math.ceil(p.hp / 2) + '秒'
+    : !p.hp
+      ? '観戦中　' + f.name
+      : Math.hypot(p.x, p.z) > state.r && mode !== 5
+        ? 'ストームから逃げろ！'
+        : !touch && !device.pad && !document.pointerLockElement
+          ? 'クリックで操作開始'
+          : ''
   $('hint').textContent = device.pad
     ? '左右スティック　移動 / 視点　　Menu　設定'
     : keyName('Space') +
@@ -930,7 +1114,11 @@ function hud(p, f) {
       keyName('KeyR') +
       ' 装填　 ' +
       keyName('KeyB') +
-      ' エモート　 Esc メニュー'
+      ' エモート　 ' +
+      keyName('KeyV') +
+      ' 編集　 ' +
+      keyName('KeyP') +
+      ' ピン　 Esc メニュー'
   $('touch').querySelector('[data-key=Fire]').textContent = d.k
     ? '設置'
     : d.w === 2
@@ -938,7 +1126,7 @@ function hud(p, f) {
       : '射撃'
   $('feed').textContent = state.ps
     .filter((q) => p.team === q.team)
-    .map((q) => q.name + '　' + Math.ceil(q.hp))
+    .map((q) => q.name + '　' + (q.down ? '✚ 救助' : Math.ceil(q.hp)))
     .join('　')
   let g = $('map').getContext('2d'),
     scale = 82 / arena.size
@@ -962,6 +1150,28 @@ function hud(p, f) {
         3,
         q === p ? 'white' : q.team === p.team ? 'cyan' : '#ff6770',
       )
+  camera.updateMatrixWorld()
+  for (const q of state.ps) {
+    let pt = q.ping,
+      el = pins.get(q.id)
+    if (q.team !== p.team || !pt || pt.until < state.time) {
+      if (el) el.hidden = true
+      continue
+    }
+    dot(pt.x, pt.z, 5, '#ffe845')
+    if (!el) {
+      el = document.createElement('div')
+      el.className = 'ping'
+      $('hud').append(el)
+      pins.set(q.id, el)
+    }
+    const v = new V(pt.x, pt.y + 0.65, pt.z).project(camera)
+    el.hidden = v.z > 1 || v.z < 0
+    el.style.left = clamp(50 + 50 * v.x, 8, 92) + '%'
+    el.style.top = clamp(50 - 50 * v.y, 15, 90) + '%'
+    el.textContent =
+      '◆ ' + Math.round(Math.hypot(pt.x - p.x, pt.z - p.z)) + ' m'
+  }
   let u = direction(d.yaw)
   dot(f.x + (u.x * 8) / scale, f.z + (u.z * 8) / scale, 2, 'yellow')
 }

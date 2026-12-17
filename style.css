@@ -995,3 +995,178 @@ article.boutique {
 .shopbar {
   flex-wrap: wrap;
 }
+#interact {
+  position: absolute;
+  left: 50%;
+  top: 61%;
+  transform: translateX(-50%);
+  background: linear-gradient(
+    90deg,
+    #047d9f var(--progress),
+    #0c173dea var(--progress)
+  );
+  border: 2px solid #8afaff;
+  color: #fff;
+  white-space: nowrap;
+  z-index: 2;
+  pointer-events: none;
+}
+.touch #interact {
+  pointer-events: auto;
+  touch-action: none;
+  top: 57%;
+}
+#guns {
+  font-size: clamp(14px, 1.8vw, 23px);
+}
+#guns b {
+  padding: 9px 8px;
+  font-size: 14px;
+  border-bottom-width: 4px;
+}
+.buildbar {
+  display: block;
+}
+#guns b.on {
+  background: #196ed5;
+  box-shadow: 0 0 0 2px #fff27c;
+}
+#stance {
+  max-width: 32%;
+}
+@media (max-width: 1000px) {
+  #guns b,
+  .touch #guns b {
+    min-width: 40px;
+    min-height: 42px;
+    padding: 6px;
+    font-size: 12px;
+    margin: 2px;
+  }
+  .touch #guns {
+    bottom: 2%;
+  }
+  .touch #health {
+    bottom: 3%;
+  }
+}
+@media (orientation: portrait) {
+  .touch #health {
+    bottom: 17%;
+  }
+  .touch #guns b {
+    min-width: 30px;
+    padding: 4px;
+    font-size: 10px;
+  }
+}
+#guns b {
+  vertical-align: bottom;
+  position: relative;
+  text-align: center;
+}
+#guns b img {
+  display: block;
+  width: 62px;
+  height: 26px;
+  object-fit: contain;
+  pointer-events: none;
+  margin: 0 auto 2px;
+}
+#interact {
+  top: 40%;
+  font-size: 15px;
+}
+.touch #interact {
+  top: 42%;
+}
+@media (max-width: 1200px) {
+  #guns b img {
+    width: 46px;
+    height: 20px;
+  }
+  #guns b {
+    padding: 7px 5px;
+    font-size: 12px;
+  }
+  #guns {
+    font-size: 16px;
+  }
+}
+@media (max-width: 700px) {
+  #guns b img {
+    width: 28px;
+    height: 13px;
+  }
+  #guns b,
+  .touch #guns b {
+    min-width: 27px;
+    font-size: 10px;
+    padding: 4px 2px;
+  }
+  #guns {
+    font-size: 12px;
+  }
+  #interact {
+    font-size: 12px;
+  }
+}
+#lens {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  width: 100%;
+  height: 100%;
+}
+#hud:has(#lens:not([hidden])) #aim:not(.hit) {
+  display: none;
+}
+.editGrid {
+  display: grid;
+  gap: 6px;
+  max-width: 330px;
+  width: 100%;
+  margin: auto;
+}
+#body .editGrid button {
+  border: 2px solid #96eaff;
+  background: #1876c6;
+  height: clamp(45px, 10vh, 95px);
+  text-align: center;
+  font-size: 21px;
+}
+#body .editGrid button.cut {
+  background: #ffe239;
+  color: #0a1642;
+}
+.patterns {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+#touch [data-key='KeyV'] {
+  top: 30%;
+  left: 3%;
+}
+#touch [data-key='KeyP'] {
+  left: 13%;
+  top: 19%;
+}
+.ping {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  color: #ffea48;
+  pointer-events: none;
+  text-align: center;
+  font-size: 17px;
+}
+#body .editGrid button {
+  transition: none;
+}
+#hud:has(#lens:not([hidden])) #guns b:not(.on),
+#hud:has(#lens:not([hidden])) #hint {
+  display: none;
+}
+.touch #hud:has(#lens:not([hidden])) #guns b:not(.on) {
+  display: inline-block;
+}
