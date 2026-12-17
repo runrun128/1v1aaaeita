@@ -1,0 +1,752 @@
+import { controls, touch, keyName } from './controls'
+import * as T from 'three'
+import { avatar, skins, mesh } from './model'
+import { Arena, direction, clamp, V } from './arena'
+import { modes, Game, empty, input, lengths } from './sim'
+import { network } from './net'
+const $ = (id) => document.getElementById(id),
+  canvas = $('world'),
+  scene = new T.Scene(),
+  camera = new T.PerspectiveCamera(34, 1, 0.05, 300)
+const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true })
+function resize() {
+  camera.aspect = innerWidth / innerHeight
+  camera.updateProjectionMatrix()
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = T.PCFSoftShadowMap
+  renderer.setPixelRatio(Math.min(devicePixelRatio, touch ? 1.18 : 1.6))
+  renderer.setSize(innerWidth, innerHeight, false)
+}
+resize()
+window.onresize = resize
+scene.add(new T.HemisphereLight(0xfff6ff, 0xffc2db, 1.74))
+let lights = []
+for (let [x, y, z, c, i] of [
+  [4, 6, 3, 0xffead2, 2.15],
+  [-4, 3, -3, 0x79cdff, 4],
+  [3, 2, -3, 0xff7744, 3],
+]) {
+  let light = new T.DirectionalLight(c, i)
+  light.position.set(x, y, z)
+  scene.add(light)
+  lights.push(light)
+  if (y === 6) {
+    light.position.multiplyScalar(15)
+    light.castShadow = true
+    light.shadow.mapSize.setScalar(touch ? 1024 : 2048)
+    Object.assign(light.shadow.camera, {
+      left: -74,
+      right: 74,
+      top: 74,
+      bottom: -74,
+      near: 1,
+      far: 240,
+    })
+    light.shadow.camera.updateProjectionMatrix()
+    light.shadow.normalBias = 0.045
+    light.shadow.bias = -0.00025
+  }
+}
+let me = {
+  name:
+    localStorage.sbName || 'Player' + Math.floor(1000 + Math.random() * 9000),
+  skin: +localStorage.sbSkin || 0,
+  e: 0,
+}
+localStorage.sbName = me.name
+let friends = [],
+  hero,
+  party = [],
+  mode = 0,
+  state,
+  sim,
+  arena,
+  models = new Map(),
+  d = empty(),
+  traces = [],
+  last = 0,
+  sync = 0,
+  timer,
+  muted = false,
+  audio
+const net = network(receive, change, toast),
+  names = ['停止', '手を振る', 'リズムダンス', 'スピン']
+function tone(f = 600, dur = 0.08, type = 'sine') {
+  if (muted) return
+  audio ??= new AudioContext()
+  let o = audio.createOscillator(),
+    g = audio.createGain()
+  o.type = type
+  o.frequency.value = f
+  o.frequency.exponentialRampToValueAtTime(f * 0.35, audio.currentTime + dur)
+  g.gain.value = 0.075
+  g.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + dur)
+  o.connect(g).connect(audio.destination)
+  o.start()
+  o.stop(audio.currentTime + dur)
+}
+document.addEventListener('click', () => tone(), true)
+function toast(s) {
+  $('toast').textContent = s
+  $('toast').hidden = false
+  clearTimeout(timer)
+  timer = setTimeout(() => ($('toast').hidden = true), 3300)
+}
+function close() {
+  $('modal').hidden = true
+  if (state && state.win === -1) lock()
+}
+function modal(title) {
+  ctl.clear()
+  fireUntil = 0
+  d.fire = false
+  document.exitPointerLock?.()
+  $('modal').hidden = false
+  document.querySelector('h2').textContent = title
+  $('body').replaceChildren()
+}
+function item(label, fn, cls = '') {
+  let el = document.createElement(fn ? 'button' : 'p')
+  el.textContent = label
+  if (fn) el.onclick = fn
+  el.className = cls
+  $('body').append(el)
+  return el
+}
+function field(val, placeholder, max = 12) {
+  let el = document.createElement('input')
+  el.value = val
+  el.placeholder = placeholder
+  el.maxLength = max
+  $('body').append(el)
+  return el
+}
+function dress() {
+  hero?.removeFromParent()
+  hero = avatar(me.skin)
+  scene.add(hero)
+  hero.visible = !state
+}
+function paint() {
+  friends.forEach((o) => o.removeFromParent())
+  friends = party
+    .filter((p) => p.id !== net.id)
+    .slice(0, 3)
+    .map((p, i) => {
+      let o = avatar(p.skin)
+      o.userData.p = p
+      o.position.set([1.34, -1.3, 2.29][i], 0.035, -1.15 - i * 0.17)
+      o.scale.setScalar(0.84)
+      scene.add(o)
+      o.visible = !state
+      return o
+    })
+  $('party').style.left = party.length > 1 ? '87%' : '76%'
+
+  $('profile').textContent = '✎　' + me.name + '　 /　' + skins[me.skin][0]
+  $('tag').textContent = (net.host ? '♛　' : '◆　') + me.name
+  $('net').textContent = net.code
+    ? '●　' + net.code + '　｜　' + party.length + ' 人'
+    : '＋　オンラインプレイ'
+  $('mode').innerHTML =
+    '<small>ゲームモード　 /　 変更</small><i>›</i>' + modes[mode]
+  $('play').innerHTML = net.host ? 'プレイ <i>▶</i>' : 'ホストを待機中'
+  $('party').innerHTML =
+    '<button aria-label="パーティーを開く">＋</button><span>' +
+    (net.code ? 'パーティー ' + party.length + '/8' : 'フレンドを招待') +
+    '</span>'
+  party.forEach((p, i) => {
+    if (p.id !== net.id) {
+      let el = document.createElement('span')
+      el.textContent =
+        team(i) +
+        '　' +
+        p.name +
+        ' ' +
+        (names[p.e] && p.e ? '♪ ' + names[p.e] : '')
+      $('party').append(el)
+    }
+  })
+}
+function team(i) {
+  return mode === 5
+    ? '練習'
+    : mode === 4 || !mode
+      ? 'P' + (i + 1)
+      : 'TEAM ' + (1 + Math.floor(i / lengths[mode]))
+}
+function update() {
+  if (net.host) {
+    party[0] = { ...me, id: 'host' }
+    net.send({ type: 'room', party, mode })
+  } else net.send({ type: 'profile', ...me })
+  paint()
+}
+function change(id) {
+  if (!net.code) {
+    party = []
+    if (state) home()
+  }
+  if (id) {
+    party = party.filter((p) => p.id !== id)
+    let p = state?.ps.find((q) => q.id === id)
+    if (p) p.hp = 0
+  }
+  if (net.ready || !net.code) update()
+  if (
+    !$('modal').hidden &&
+    !state &&
+    document.querySelector('h2').textContent === 'パーティー'
+  )
+    room()
+}
+function receive(m, id) {
+  if (net.host) {
+    if (m.type === 'profile') {
+      let p = {
+        id,
+        name: String(m.name).slice(0, 12),
+        skin: clamp(m.skin | 0, 0, 5),
+        e: clamp(m.e | 0, 0, 3),
+      }
+      let i = party.findIndex((q) => q.id === id)
+      if (i < 0) {
+        party.push(p)
+        if (state) net.send({ type: 'wait' }, id)
+      } else party[i] = p
+      update()
+      if (
+        !$('modal').hidden &&
+        document.querySelector('h2').textContent === 'パーティー'
+      )
+        room()
+    } else if (m.type === 'input' && sim && Object.hasOwn(sim.inputs, id))
+      sim.inputs[id] = input(m.d)
+    return
+  }
+  if (m.type === 'room') {
+    party = m.party
+    mode = m.mode
+    paint()
+    if (
+      !$('modal').hidden &&
+      document.querySelector('h2').textContent === 'パーティー'
+    )
+      room()
+  }
+  if (m.type === 'start' && m.s.ps.some((p) => p.id === net.id)) {
+    me.e = 0
+    mode = m.s.mode
+    begin(m.s)
+  }
+  if (m.type === 'state' && state) {
+    state = m.s
+    arena.sync(state.bs)
+    effects(m.events)
+  }
+  if (m.type === 'home') {
+    home()
+    me.e = 0
+    update()
+  }
+  if (m.type === 'wait') toast('試合中です。次の試合から参加できます')
+}
+function room() {
+  modal('パーティー')
+  if (net.code) {
+    item(
+      (net.host ? 'ホスト　' : '参加中　') +
+        net.code +
+        '　 /　' +
+        (net.ready ? '接続済み' : '接続中…'),
+    )
+    if (net.ready) {
+      item('招待リンクをコピー', async () => {
+        try {
+          await navigator.clipboard.writeText(
+            location.href.split('?')[0] + '?room=' + net.code,
+          )
+          toast('コピーしました')
+        } catch {
+          toast('ルームコードを共有してください')
+        }
+      })
+      party.forEach((p, i) =>
+        item(team(i) + '　　' + p.name + (p.id === net.id ? '　（自分）' : '')),
+      )
+      if (mode > 0 && mode < 4)
+        item(
+          'フレンド優先・入室順で' +
+            lengths[mode] +
+            '人ずつ同じチームになります。空き枠はBOTが参加します。',
+        )
+    }
+    item('退室する', () => {
+      net.close()
+      change()
+      close()
+    })
+  } else {
+    item(
+      '最大8人。ホストがモードを選んで開始します。招待リンクやコードは一緒に遊ぶ人だけに共有してください。',
+    )
+    item(
+      'ルームを作成',
+      () => {
+        net.open()
+        room()
+      },
+      'yellow',
+    )
+    let el = field(
+      new URLSearchParams(location.search).get('room') || '',
+      'ルームコード（6文字）',
+      6,
+    )
+    item('コードで参加', () => {
+      let code = el.value.trim().toUpperCase()
+      if (!/^[A-Z0-9]{6}$/.test(code)) return toast('コードを確認してください')
+      net.open(code)
+      room()
+    })
+  }
+}
+$('party').onclick = $('net').onclick = room
+$('profile').onclick = () => {
+  modal('プレイヤー名')
+  let el = field(me.name, '名前')
+  item(
+    '保存',
+    () => {
+      if (el.value.trim()) localStorage.sbName = me.name = el.value.trim()
+      update()
+      close()
+    },
+    'yellow',
+  )
+}
+$('locker').onclick = () => {
+  modal('ロッカー')
+  skins.forEach(([name, w, c], i) => {
+    item(
+      '◆　' + name + (i === me.skin ? '　装備中' : ''),
+      () => {
+        localStorage.sbSkin = me.skin = i
+        dress()
+        update()
+        close()
+      },
+      i === me.skin ? 'selected' : '',
+    ).style.borderLeft = '12px solid #' + c
+  })
+}
+function emotes() {
+  modal('エモート')
+  names.forEach((name, i) =>
+    item(['■', '✋', '♫', '⟳'][i] + '　' + name, () => {
+      if (state) d.e = i
+      else {
+        me.e = i
+        update()
+      }
+      close()
+    }),
+  )
+}
+$('dance').onclick = emotes
+$('mode').onclick = () => {
+  if (!net.host) return toast('ホストがモードを選択します')
+  modal('ゲームモード')
+  modes.forEach((m, i) =>
+    item(
+      m +
+        '　｜　' +
+        [
+          '全員が敵',
+          '2人チーム',
+          '3人チーム',
+          '4人チーム',
+          '1 vs 1',
+          '無制限・ダメージなし',
+        ][i],
+      () => {
+        mode = i
+        update()
+        close()
+      },
+      i === mode ? 'selected' : '',
+    ),
+  )
+  item('チーム戦はロビーのフレンド優先。残りはBOTが参加します。')
+}
+$('help').onclick = () => {
+  modal('操作ガイド')
+  item('最後まで生き残ろう。紫のストームの外では体力が減ります。')
+  item(
+    'iPad は左スティックで移動、右側をドラッグで視点操作。下の装備をタップして射撃・設置します。⚙ で感度とキーを設定できます。',
+  )
+  item('初期設定　WASD　移動　 /　Shift　ダッシュ　 /　Space　ジャンプ')
+  item('マウス　視点　 /　左クリック　射撃・設置')
+  item('1　ライフル　 /　2　ショットガン　 /　R　リロード')
+  item('Q　壁　 /　E　床　 /　F　階段　 /　1・2　建築解除')
+  item('B　エモート　 /　Esc　メニュー')
+  item('動くとエモートを終了します。味方は水色のマーカーで表示されます。')
+}
+$('sound').textContent = '♫'
+$('sound').onclick = () => {
+  $('sound').textContent = (muted = !muted) ? '×' : '♫'
+}
+$('lobby').onclick = () => {
+  me.e = 0
+  update()
+}
+$('close').onclick = () => (state && state.win !== -1 ? leave() : close())
+$('play').onclick = () => {
+  if (!net.host || (net.code && !net.ready))
+    return toast('ホストの準備を待っています')
+  if (mode === 4 && party.length > 2) return toast('タイマンは2人までです')
+  me.e = 0
+  update()
+  begin()
+}
+function lock() {
+  if (touch || device?.pad) return
+  canvas.requestPointerLock?.()?.catch(() => {})
+}
+function begin(s) {
+  if (state) home()
+  arena = new Arena(scene, mode === 4)
+  if (net.host) {
+    sim = new Game(mode, party, arena)
+    s = sim.s
+    net.send({ type: 'start', s })
+  }
+  state = s
+  friends.forEach((o) => (o.visible = false))
+  hero.visible = false
+  d = { ...empty(), yaw: self().yaw, pitch: -0.09 }
+  ctl.clear()
+  for (let id of ['back', 'platform', 'home', 'modal']) $(id).hidden = true
+  $('hud').hidden = false
+  lights[1].intensity = 0.72
+  lights[2].intensity = 0.56
+  lights[0].intensity = 3.1
+  scene.background = new T.Color(0x87d6ff)
+  scene.fog = new T.FogExp2(0xc4d4ff, 0.012)
+  camera.fov = 71
+  camera.updateProjectionMatrix()
+  if (net.host) lock()
+}
+function home() {
+  out = []
+  state = sim = null
+  arena?.dispose()
+  arena = null
+  models.forEach((o) => o.removeFromParent())
+  models.clear()
+  traces.forEach((o) => {
+    o.removeFromParent()
+    o.geometry.dispose()
+  })
+  traces = []
+  document.exitPointerLock?.()
+  hero.visible = true
+  for (let id of ['back', 'platform', 'home']) $(id).hidden = false
+  $('hud').hidden = $('modal').hidden = true
+  lights[1].intensity = 4
+  lights[2].intensity = 3
+  lights[0].intensity = 2.15
+  scene.background = scene.fog = null
+  camera.fov = 34
+  camera.updateProjectionMatrix()
+  paint()
+}
+function leave() {
+  if (net.host) net.send({ type: 'home' })
+  else if (state?.win === -1) {
+    net.close()
+    party = []
+  }
+  home()
+  update()
+}
+function pause() {
+  modal('メニュー')
+  item('試合に戻る', close, 'yellow')
+  item('操作ガイド', $('help').onclick)
+  item('操作設定', ctl.settings)
+  item(net.host ? '全員でロビーへ戻る' : '退室してロビーへ', leave)
+}
+function self() {
+  return state.ps.find((p) => p.id === net.id)
+}
+let ctl,
+  device,
+  fireUntil = 0
+const playing = () => !!state && state.win === -1 && $('modal').hidden
+ctl = controls({
+  modal,
+  item,
+  playing,
+  back: () => {
+    if (!$('modal').hidden) $('close').click()
+    else if (playing()) pause()
+  },
+  look: (x, y) => {
+    d.yaw -= x
+    d.pitch = clamp(d.pitch - y, -1.3, 1.25)
+  },
+  action: (k) => {
+    if (k === 'Escape') pause()
+    if (k === 'KeyB') emotes()
+    if (k === 'Fire') fireUntil = performance.now() + 80
+    if (['Digit1', 'Digit2'].includes(k)) {
+      d.w = +k.at(-1) - 1
+      d.k = 0
+    }
+    if (['KeyQ', 'KeyE', 'KeyF'].includes(k))
+      d.k = ['KeyQ', 'KeyE', 'KeyF'].indexOf(k) + 1
+  },
+})
+$('settings').onclick = ctl.settings
+document.onpointerlockchange = () => {
+  if (!document.pointerLockElement && playing() && !touch && !device?.pad)
+    pause()
+}
+const tracer = new T.LineBasicMaterial({ color: 0xffec73 })
+function effects(events) {
+  for (let [id, a, b, v, head] of events) {
+    let line = new T.Line(
+      new T.BufferGeometry().setFromPoints([new V(...a), new V(...b)]),
+      tracer,
+    )
+    scene.add(line)
+    line.life = 0.075
+    traces.push(line)
+    if (id === net.id) {
+      tone(150, 0.12, 'sawtooth')
+      if (v) {
+        $('aim').className = 'hit'
+        setTimeout(() => ($('aim').className = ''), 130)
+        tone(head ? 1600 : 930)
+      }
+    } else if (v === net.id) tone(85, 0.2, 'square')
+  }
+}
+function match(dt, t) {
+  let p = self()
+  const { held, x, z } = device
+  d.dx = +held('KeyD') - held('KeyA') + x
+  d.dz = +held('KeyW') - held('KeyS') + z
+  d.j = held('Space')
+  d.run = held('ShiftLeft') || (touch && Math.hypot(x, z) > 0.94)
+  d.reload = held('KeyR')
+  d.fire = held('Fire') || performance.now() < fireUntil
+  if (d.dx || d.dz || d.j || d.fire) d.e = 0
+  sync -= dt
+  if (net.host) {
+    sim.inputs.host = d
+    sim.step(dt)
+    out.push(...sim.events)
+    effects(sim.events.splice(0))
+    if (sync <= 0 || state.win !== -1) {
+      net.send({ type: 'state', s: state, events: out.splice(0) })
+      sync = 0.05
+    }
+  } else if (sync <= 0) {
+    net.send({ type: 'input', d })
+    sync = 0.032
+  }
+  for (let o of [...traces])
+    if ((o.life -= dt) < 0) {
+      o.removeFromParent()
+      o.geometry.dispose()
+      traces.splice(traces.indexOf(o), 1)
+    }
+  let focus = p.hp
+    ? p
+    : state.ps.find((q) => q.hp && q.team === p.team) ||
+      state.ps.find((q) => q.hp) ||
+      p
+  for (let q of state.ps) {
+    let o = models.get(q.id)
+    if (!o) {
+      o = avatar(q.skin)
+      o.traverse((m) => (m.castShadow = true))
+      models.set(q.id, o)
+      scene.add(o)
+      if (q !== p && p.team === q.team) {
+        let mark = mesh(
+          o,
+          new T.OctahedronGeometry(0.118),
+          new T.MeshBasicMaterial({ color: 0x00ffff, depthTest: false }),
+          0,
+          2.52,
+          0,
+        )
+        mark.renderOrder = 5
+      }
+    }
+    o.visible = !!q.hp
+    o.position.set(q.x, q.y, q.z)
+    o.rotation.y = Math.PI + (q === p ? d.yaw : q.yaw) + (q.e === 3 ? t * 6 : 0)
+    o.pose(t, q.walk, q.e, false, q.pitch)
+  }
+  let yaw = focus === p ? d.yaw : focus.yaw,
+    pitch = focus === p ? d.pitch : focus.pitch,
+    forward = direction(yaw, pitch),
+    start = new V(focus.x, focus.y + 1.43, focus.z)
+  let offset = forward
+      .clone()
+      .multiplyScalar(-3.7)
+      .add(new V(Math.cos(yaw) * 0.79, 0.68, -Math.sin(yaw) * 0.79)),
+    len = offset.length()
+  offset.normalize()
+  let limit = arena.ray(start, offset, len).dist
+  camera.position
+    .copy(start)
+    .addScaledVector(offset, Math.max(0.04, limit - 0.17))
+  camera.lookAt(
+    start.clone().addScaledVector(forward, arena.ray(start, forward).dist),
+  )
+  if (limit < 1.25) models.get(focus.id).visible = false
+  arena.storm.scale.set(state.r, 1, state.r)
+  arena.storm.visible = mode !== 5
+  arena.ghostAt({ ...p, yaw: d.yaw }, p.hp ? d.k : 0)
+  hud(p, focus)
+  if (state.win !== -1) {
+    state.resultShown = true
+    modal(state.win === p.team ? 'VICTORY　勝利！' : '試合終了')
+    item(
+      '撃破数　' +
+        p.kills +
+        '　 /　生存時間　' +
+        Math.floor(state.time) +
+        ' 秒',
+    )
+    item('ロビーへ戻る', leave, 'yellow')
+    tone(880, 0.65)
+  }
+}
+let out = []
+function hud(p, f) {
+  $('stats').textContent =
+    modes[mode] +
+    '　 残り ' +
+    state.ps.filter((q) => q.hp).length +
+    ' 人　 ✦ ' +
+    p.kills
+  $('health').innerHTML = [
+    ['#39cdff', Math.max(0, p.hp - 100), 50],
+    ['#75ea61', Math.min(p.hp, 100), 100],
+  ]
+    .map(
+      ([c, v, m]) =>
+        '<div><b style="background:' +
+        c +
+        ';width:' +
+        (v / m) * 100 +
+        '%"></b><span>' +
+        Math.ceil(v) +
+        '</span></div>',
+    )
+    .join('')
+  let equipment =
+    (d.k
+      ? '木材　' + (mode === 5 ? '∞' : p.mats)
+      : p.re
+        ? 'リロード中'
+        : p.mag[p.w] + ' / ∞') +
+    '<br>' +
+    ['AR', 'SG', '壁', '床', '階段']
+      .map(
+        (s, i) =>
+          '<b data-slot="' +
+          i +
+          '" class="' +
+          (i === (d.k ? d.k + 1 : d.w) ? 'on' : '') +
+          '">' +
+          (touch || device.pad
+            ? ''
+            : keyName(['Digit1', 'Digit2', 'KeyQ', 'KeyE', 'KeyF'][i]) + ' ') +
+          s +
+          '</b>',
+      )
+      .join('')
+  if ($('guns').dataset.current !== equipment) {
+    $('guns').dataset.current = equipment
+    $('guns').innerHTML = equipment
+  }
+  $('notice').textContent = !p.hp
+    ? '観戦中　' + f.name
+    : Math.hypot(p.x, p.z) > state.r && mode !== 5
+      ? 'ストームから逃げろ！'
+      : !touch && !device.pad && !document.pointerLockElement
+        ? 'クリックで操作開始'
+        : ''
+  $('hint').textContent = device.pad
+    ? '左右スティック　移動 / 視点　　Menu　設定'
+    : keyName('Space') +
+      ' ジャンプ　 ' +
+      keyName('KeyR') +
+      ' 装填　 ' +
+      keyName('KeyB') +
+      ' エモート　 Esc メニュー'
+  $('touch').querySelector('[data-key=Fire]').textContent = d.k
+    ? '設置'
+    : '射撃'
+  $('feed').textContent = state.ps
+    .filter((q) => p.team === q.team)
+    .map((q) => q.name + '　' + Math.ceil(q.hp))
+    .join('　')
+  let g = $('map').getContext('2d'),
+    scale = 82 / arena.size
+  g.fillStyle = '#17254b'
+  g.fillRect(0, 0, 180, 180)
+  function dot(x, z, r, c) {
+    g.fillStyle = c
+    g.beginPath()
+    g.arc(90 + x * scale, 90 + z * scale, r, 0, 7)
+    g.fill()
+  }
+  dot(0, 0, Math.min(90, state.r * scale), '#357476')
+  for (let o of arena.obs) dot(o.x, o.z, o.w * scale, '#1b3849')
+  for (let q of state.ps)
+    if (q.hp)
+      dot(
+        q.x,
+        q.z,
+        3,
+        q === p ? 'white' : q.team === p.team ? 'cyan' : '#ff6770',
+      )
+  let u = direction(d.yaw)
+  dot(f.x + (u.x * 8) / scale, f.z + (u.z * 8) / scale, 2, 'yellow')
+}
+function frame(ms) {
+  requestAnimationFrame(frame)
+  let t = ms * 0.001,
+    dt = Math.min(0.05, t - last)
+  last = t
+  device = ctl.poll(dt)
+  if (!state) {
+    camera.position.set(0, 1.28, 5.34)
+    camera.lookAt(0, 1.16, 0)
+    friends.forEach((o) => {
+      let e = o.userData.p.e
+      o.pose(t, false, e, true)
+      o.rotation.y = e === 3 ? t * 6 : -0.19
+    })
+    hero.pose(t, false, me.e, true)
+    hero.rotation.y = me.e === 3 ? t * 6 : 0.08 * Math.sin(t)
+  } else if (state.win === -1 || !state.resultShown) match(dt, t)
+  renderer.render(scene, camera)
+}
+dress()
+update()
+if (location.search.includes('room=')) room()
+requestAnimationFrame(frame)
+
+if ('serviceWorker' in navigator && location.protocol !== 'file:')
+  navigator.serviceWorker
+    .register('./sw.js')
+    .catch(() => toast('オフライン保存は利用できません'))

@@ -1,0 +1,13 @@
+{
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "peerjs": "^1.5.5",
+    "playwright": "^1.66.0",
+    "three": "^0.174.0"
+  },
+  "scripts": {
+    "build": "esbuild src/main.js --loader:.jpg=dataurl --bundle --minify --outfile=game.js",
+    "start": "node serve.cjs",
+    "test": "node test.cjs"
+  }
+}

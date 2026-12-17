@@ -1,0 +1,530 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  background: #101734;
+  color: white;
+  margin: 0;
+  overflow: hidden;
+  font:
+    700 16px Arial,
+    'Hiragino Kaku Gothic ProN',
+    sans-serif;
+  user-select: none;
+}
+#back,
+#world,
+main,
+#hud,
+#modal {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#back {
+  background:
+    linear-gradient(90deg, #080e3466, transparent 50%),
+    linear-gradient(#071337aa, transparent 25%, transparent 74%, #080f30bb),
+    url(sky.jpg) center/cover;
+}
+#platform {
+  position: fixed;
+  left: 50%;
+  top: 85%;
+  transform: translate(-50%, -50%);
+  width: 46vh;
+  height: 10vh;
+  border-radius: 100%;
+  box-shadow:
+    0 0 24px #53ffff,
+    inset 0 0 24px #73ffff,
+    0 6px 0 6px #163065,
+    0 12px 40px #23cfff;
+  border: 3px solid #dcffff;
+  background: radial-gradient(#052256bb, #21beef99);
+  outline: 1px solid #aff;
+  outline-offset: 7px;
+}
+button,
+input {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  outline-offset: 3px;
+  padding: 12px 20px;
+  background: #17234aed;
+  border-radius: 8px;
+}
+button {
+  cursor: pointer;
+  transition: 0.16s;
+}
+button:hover {
+  filter: brightness(1.23);
+  transform: translateY(-2px);
+  box-shadow: 0 0 0 2px white;
+}
+header,
+footer,
+nav,
+#party,
+#tag {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+header,
+footer {
+  position: absolute;
+  left: 3%;
+  right: 3%;
+  top: 3.5%;
+}
+nav {
+  margin-left: 2vw;
+}
+nav button {
+  background: none;
+  text-shadow: 0 2px 7px #0b144e;
+}
+nav .active {
+  background: white;
+  color: #11193a;
+  text-shadow: none;
+  transform: skew(-7deg);
+}
+.gap {
+  flex: 1;
+}
+footer {
+  top: auto;
+  bottom: 3%;
+}
+#brand,
+#queue {
+  position: absolute;
+  left: 4%;
+}
+#brand {
+  top: 19%;
+  transform: skew(-9deg);
+  text-shadow: 0 4px 18px #12174199;
+}
+#brand b {
+  font-size: clamp(11px, 1vw, 17px);
+  letter-spacing: 0.17em;
+}
+h1 {
+  font:
+    1000 6.3vw/0.83 Impact,
+    'Arial Black',
+    sans-serif;
+  letter-spacing: -0.05em;
+  margin: 12px 0;
+}
+h1 span {
+  display: block;
+  color: #ffed44;
+}
+#queue {
+  bottom: 13%;
+  width: clamp(240px, 24vw, 390px);
+  display: grid;
+  gap: 10px;
+}
+#mode {
+  text-align: left;
+  padding: 20px;
+  background:
+    linear-gradient(90deg, #090f31 8%, #11154088),
+    url(sky.jpg) 88% 50%/160%;
+  border: 1px solid #a4baff77;
+  font-size: clamp(20px, 2vw, 34px);
+}
+small {
+  display: block;
+  color: #9cefff;
+  font-size: 12px;
+  letter-spacing: 0.09em;
+  margin-bottom: 5px;
+}
+i {
+  float: right;
+  font-style: normal;
+}
+.yellow {
+  background: #ffed37;
+  color: #131428;
+  font-weight: 1000;
+  font-size: clamp(21px, 2vw, 32px);
+  box-shadow: 0 5px #da9619;
+  transform: skew(-5deg);
+  padding: 15px 25px;
+}
+.yellow i {
+  font-size: 0.72em;
+  margin-top: 5px;
+}
+#tag,
+#party {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  top: 12.5%;
+}
+#tag {
+  padding: 7px 16px;
+  background: #101634da;
+  border-radius: 6px;
+  border-bottom: 2px solid cyan;
+}
+#party {
+  left: 76%;
+  top: 51%;
+  flex-direction: column;
+}
+#party button {
+  font-size: 28px;
+  border: 2px solid white;
+  border-radius: 50%;
+  width: 58px;
+  height: 58px;
+  padding: 0;
+  background: #182554a8;
+}
+#party span {
+  text-shadow: 0 2px 5px #000;
+  font-size: 14px;
+}
+#net {
+  color: #9affed;
+}
+#modal {
+  display: grid;
+  place-items: center;
+  background: #060e30aa;
+  backdrop-filter: blur(8px);
+  z-index: 5;
+}
+[hidden] {
+  display: none !important;
+}
+article {
+  width: min(510px, 94%);
+  max-height: 92vh;
+  overflow: auto;
+  background: linear-gradient(135deg, #233868, #0c1230);
+  padding: 30px;
+  border: 1px solid #748adc;
+  border-radius: 16px;
+  box-shadow: 0 20px 90px #0007;
+}
+h2 {
+  margin: 0 0 24px;
+}
+#close {
+  float: right;
+  padding: 7px 11px;
+}
+#body {
+  display: grid;
+  gap: 12px;
+}
+#body button:not(.yellow) {
+  background: #ffffff19;
+  text-align: left;
+}
+#body button.selected {
+  outline: 2px solid cyan;
+}
+#body input {
+  background: #080e29;
+  width: 100%;
+  user-select: text;
+}
+p {
+  margin: 0;
+  font-size: 14px;
+  color: #c6daff;
+  line-height: 1.85;
+}
+#toast,
+#hint,
+#stats,
+#notice {
+  position: fixed;
+  top: 11%;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #101735ed;
+  padding: 10px 20px;
+  border-radius: 6px;
+  z-index: 6;
+  pointer-events: none;
+}
+#hud {
+  text-shadow: 0 2px 4px #112;
+}
+#stats {
+  top: 3%;
+  z-index: 1;
+}
+#map,
+#feed,
+#health,
+#guns,
+#aim {
+  position: absolute;
+}
+#map {
+  right: 2%;
+  top: 3%;
+  border-radius: 50%;
+  width: min(19vh, 18vw);
+  border: 2px solid white;
+}
+#feed {
+  left: 2%;
+  top: 4%;
+  line-height: 2;
+}
+#health {
+  left: 3%;
+  bottom: 6%;
+  width: 23%;
+}
+#health div {
+  height: 19px;
+  margin: 4px;
+  background: #102048aa;
+  position: relative;
+}
+#health b {
+  display: block;
+  height: 100%;
+}
+#health span {
+  position: absolute;
+  left: 8px;
+  top: 0;
+}
+#guns {
+  right: 3%;
+  bottom: 6%;
+  text-align: right;
+  font-size: 24px;
+}
+#guns b {
+  display: inline-block;
+  padding: 12px;
+  background: #11224dcc;
+  border: 2px solid #8199cd;
+  font-size: 15px;
+  margin: 3px;
+}
+#guns .on {
+  border-color: #ffef48;
+  background: #2964be;
+}
+#hint {
+  top: auto;
+  bottom: 1%;
+  font-size: 12px;
+  z-index: 1;
+  white-space: nowrap;
+}
+#notice {
+  top: 22%;
+  background: none;
+  font-size: 28px;
+  z-index: 1;
+}
+#aim {
+  top: 50%;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  background: white;
+  transform: translate(-50%, -50%);
+  box-shadow:
+    0 0 2px black,
+    0 -10px white,
+    0 10px white,
+    10px 0 white,
+    -10px 0 white;
+}
+#aim.hit {
+  background: red;
+  transform: scale(2) rotate(45deg);
+}
+@media (max-width: 850px) {
+  button {
+    padding: 9px;
+  }
+  #queue {
+    width: 29vw;
+    min-width: 0;
+  }
+  #mode {
+    padding: 10px;
+  }
+  header,
+  nav {
+    gap: 4px;
+  }
+  #tag {
+    top: 16%;
+  }
+  body {
+    font-size: 13px;
+  }
+  #brand {
+    top: 25%;
+  }
+  #party {
+    left: 83%;
+  }
+}
+@media (orientation: portrait) {
+  #brand {
+    top: 23%;
+  }
+  #queue {
+    width: 86%;
+    bottom: 12%;
+    left: 7%;
+    grid-template-columns: 1fr 1fr;
+  }
+  header svg {
+    display: none;
+  }
+  #party {
+    left: 87%;
+  }
+  #tag {
+    top: 12%;
+  }
+}
+#touch {
+  display: none;
+}
+.touch #touch {
+  display: block;
+}
+.touch #hint {
+  display: none;
+}
+#hud {
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+}
+#touch button,
+#stick {
+  position: absolute;
+  border: 2px solid #fff9;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #09143792;
+  text-shadow: 0 1px 4px #091437;
+  width: 62px;
+  height: 62px;
+  font-size: 17px;
+  padding: 0;
+  touch-action: none;
+}
+#touch button:active {
+  background: #1766bc;
+}
+#stick {
+  width: clamp(104px, 18vmin, 165px);
+  height: clamp(104px, 18vmin, 165px);
+  left: 8%;
+  bottom: 20%;
+}
+#knob {
+  width: 44%;
+  height: 44%;
+  background: #fffc;
+  border-radius: 50%;
+}
+#touch [data-key='Fire'] {
+  right: 11%;
+  bottom: 29%;
+  width: 92px;
+  height: 92px;
+  background: #f78522a6;
+}
+#touch [data-key='Space'] {
+  right: 3%;
+  bottom: 21%;
+}
+#touch [data-key='KeyR'] {
+  right: 3%;
+  bottom: 43%;
+}
+#touch [data-key='ShiftLeft'] {
+  left: 5%;
+  bottom: 46%;
+}
+#touch [data-key='KeyB'] {
+  left: 3%;
+  top: 19%;
+}
+#touch [data-key='Escape'] {
+  right: 23%;
+  top: 3%;
+  width: 48px;
+  height: 48px;
+}
+.touch #guns b {
+  min-width: 56px;
+  min-height: 52px;
+  text-align: center;
+  line-height: 25px;
+}
+.touch #guns {
+  bottom: max(3%, env(safe-area-inset-bottom));
+}
+.touch #feed {
+  max-width: 28%;
+  font-size: 13px;
+}
+.bindings {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 1fr;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.bindings button {
+  overflow: hidden;
+  padding: 9px 6px;
+}
+button:focus-visible {
+  outline: 3px solid #ffed37;
+}
+@media (orientation: portrait) {
+  .touch #health {
+    bottom: 13%;
+    width: 36%;
+  }
+  .touch #guns {
+    right: 50%;
+    transform: translateX(50%);
+    white-space: nowrap;
+  }
+  .touch #stats {
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .touch #touch [data-key='Escape'] {
+    right: 28%;
+    top: 10%;
+  }
+  #tag {
+    top: 10%;
+  }
+}

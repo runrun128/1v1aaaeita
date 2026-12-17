@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ja">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1,user-scalable=no"
+  /><link rel="icon" href="data:," /><link
+    rel="manifest"
+    href="manifest.webmanifest"
+  /><link rel="apple-touch-icon" href="icon-192.png" /><meta
+    name="theme-color"
+    content="#101734"
+  /><meta name="apple-mobile-web-app-capable" content="yes" /><title>
+    SKYBREAK — 天空の戦場</title
+  ><link rel="stylesheet" href="style.css" />
+  <body>
+    <div id="back"></div>
+    <div id="platform"></div>
+    <canvas id="world"></canvas>
+    <main id="home">
+      <header>
+        <svg viewBox="0 0 60 50" width="52" fill="currentColor">
+          <path
+            d="M1 1l22 13-12 3 18 18L58 2l-8 29-20 17L7 29zm16 18 14-5 12 1-14 14z"
+          />
+        </svg>
+        <nav>
+          <button class="active" id="lobby">ロビー</button
+          ><button id="locker">ロッカー</button
+          ><button id="dance">エモート</button>
+        </nav>
+        <span class="gap"></span><button id="sound" aria-label="音声"></button
+        ><button id="settings" aria-label="操作設定">⚙</button
+        ><button id="help">？</button>
+      </header>
+      <section id="brand">
+        <b>SEASON &nbsp; 01　 /　 紅の浮島</b>
+        <h1>SKY<span>BREAK</span></h1>
+      </section>
+      <div id="tag"></div>
+      <div id="party"></div>
+      <section id="queue">
+        <button id="mode"></button
+        ><button id="play" class="yellow">プレイ <i>▶</i></button>
+      </section>
+      <footer>
+        <button id="profile"></button><span class="gap"></span
+        ><button id="net"></button>
+      </footer>
+    </main>
+    <div id="hud" hidden>
+      <div id="touch">
+        <div id="stick"><div id="knob"></div></div>
+        <button data-key="Fire">射撃</button
+        ><button data-key="Space">跳ぶ</button
+        ><button data-key="KeyR">装填</button><button data-key="KeyB">♫</button
+        ><button data-key="ShiftLeft">走る</button
+        ><button data-key="Escape">☰</button>
+      </div>
+      <div id="stats"></div>
+      <canvas id="map" width="180" height="180"></canvas>
+      <div id="feed"></div>
+      <div id="aim"></div>
+      <div id="health"></div>
+      <div id="guns"></div>
+      <div id="hint"></div>
+      <div id="notice"></div>
+    </div>
+    <div id="modal" hidden>
+      <article>
+        <button id="close">✕</button>
+        <h2></h2>
+        <div id="body"></div>
+      </article>
+    </div>
+    <div id="toast" hidden></div>
+    <script src="game.js"></script>
+  </body>
+</html>

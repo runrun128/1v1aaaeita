@@ -1,0 +1,15 @@
+{
+  "name": "SKYBREAK — 天空の戦場",
+  "short_name": "SKYBREAK",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#101734",
+  "theme_color": "#101734",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

@@ -1,0 +1,287 @@
+import * as T from 'three'
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+export const skins = [
+  ['白狐', 'fff7ea', 'ff331e', '121a30', 'ffb729'],
+  ['夜叉', '252443', '00ffed', '141526', 'ac90ff'],
+  ['桜花', 'ffdef4', 'ff2592', '471946', 'ffcb48'],
+  ['雷神', 'ffc639', '982bff', '171e36', '55ffff'],
+  ['氷牙', 'e8ffff', '009dff', '223a66', '29fddb'],
+  ['翠嵐', '112e36', '6eff53', '182838', 'ffdb63'],
+]
+export const group = (parent, x = 0, y = 0, z = 0) => {
+  let o = new T.Group()
+  parent.add(o)
+  o.position.set(x, y, z)
+  return o
+}
+export function mesh(parent, g, m, x, y, z) {
+  const o = new T.Mesh(g, m)
+  parent.add(o)
+  o.position.set(x, y, z)
+  return o
+}
+const templates = [],
+  mat = new T.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.63,
+    side: T.DoubleSide,
+  })
+function bake(o) {
+  let all = []
+  for (let c of [...o.children]) {
+    if (!c.isMesh) continue
+    c.updateMatrix()
+    let g = c.geometry.index ? c.geometry.toNonIndexed() : c.geometry
+    g.applyMatrix4(c.matrix)
+    let colors = new Float32Array(g.attributes.position.count * 3)
+    for (let i = 0; i < colors.length; i += 3) c.tint.toArray(colors, i)
+    g.setAttribute('color', new T.BufferAttribute(colors, 3))
+    g.deleteAttribute('uv')
+    all.push(g)
+    o.remove(c)
+  }
+  if (all.length) mesh(o, mergeGeometries(all), mat, 0, 0, 0)
+}
+function template(id) {
+  let [, white, red, black, gold] = skins[id].map((c, i) => (i ? '#' + c : c)),
+    grey = '#344059',
+    dark = '#080d1d'
+  let root = new T.Group(),
+    torso = group(root, 0, 1, 0),
+    head = group(torso, 0, 0.79, 0),
+    scarf = group(torso, 0.14, 0.59, -0.16),
+    gun = group(torso, -0.24, 0.37, 0.53)
+  function part(p, c, g, x, y, z, r = 0, a = 0, b = 0) {
+    let o = mesh(p, g, mat, x, y, z)
+    o.rotation.set(a, b, r)
+    o.tint = new T.Color(c)
+    return o
+  }
+  const box = (p, c, x, y, z, w, h, d, r, a, b) =>
+    part(
+      p,
+      c,
+      new RoundedBoxGeometry(
+        w,
+        h,
+        d,
+        1,
+        Math.min(0.037, w * 0.19, h * 0.19, d * 0.19),
+      ),
+      x,
+      y,
+      z,
+      r,
+      a,
+      b,
+    )
+  function tube(p, c, x, y, z, w, v, h, d, r = 0, a = 0) {
+    let o = part(p, c, new T.CylinderGeometry(w, v, h, 10), x, y, z, r, a)
+    o.scale.z = d
+    return o
+  }
+  function tri(p, c, ...pts) {
+    let g = new T.BufferGeometry()
+    g.setAttribute('position', new T.Float32BufferAttribute(pts, 3))
+    g.computeVertexNormals()
+    part(p, c, g, 0, 0, 0)
+  }
+  tube(torso, black, 0, 0.27, 0, 0.333, 0.19, 0.55, 0.65)
+  tube(torso, dark, 0, 0.02, 0, 0.215, 0.23, 0.18, 0.76)
+  tube(torso, red, 0, 0.09, 0, 0.235, 0.23, 0.052, 0.78)
+  box(torso, gold, 0, 0.043, 0.18, 0.113, 0.084, 0.032)
+  box(torso, black, 0, 0.04, 0.2, 0.078, 0.045, 0.01)
+  box(torso, grey, 0.02, 0.33, 0.178, 0.094, 0.63, 0.044, -0.76)
+  for (let j = 0; j < 3; j++)
+    box(
+      torso,
+      gold,
+      0.06 + j * 0.047,
+      0.36 + j * 0.05,
+      0.204,
+      0.09,
+      0.023,
+      0.018,
+      -0.76,
+    )
+  for (let j = 0; j < 3; j++)
+    tube(
+      torso,
+      red,
+      0,
+      0.557 + j * 0.04,
+      0.02,
+      0.29 - j * 0.018,
+      0.256,
+      0.116,
+      0.86,
+      0.12 - j * 0.11,
+    )
+  for (let j = 0; j < 2; j++) {
+    box(
+      scarf,
+      red,
+      0.48,
+      0.05 - j * 0.12,
+      -j * 0.06,
+      1,
+      0.137 - j * 0.036,
+      0.036,
+      0.16 - j * 0.24,
+    )
+    box(
+      scarf,
+      gold,
+      0.9,
+      0.118 - j * 0.22,
+      0.024 - j * 0.06,
+      0.025,
+      0.14 - j * 0.036,
+      0.012,
+      0.16 - j * 0.24,
+    )
+  }
+  let sword = group(torso, 0, 0.23, -0.226)
+  sword.rotation.z = -0.82
+  box(sword, dark, 0, 0, 0, 0.082, 1.8, 0.067)
+  for (let i = 0; i < 6; i++)
+    box(
+      sword,
+      i % 2 ? gold : red,
+      0,
+      0.64 + i * 0.05,
+      0,
+      0.09,
+      0.024,
+      0.072,
+      0.24,
+    )
+  box(sword, gold, 0, 0.57, 0, 0.24, 0.038, 0.115)
+  tube(head, black, 0, 0.01, -0.05, 0.212, 0.206, 0.37, 1)
+  box(head, red, 0, 0.02, -0.259, 0.124, 0.124, 0.014, 0.785)
+  box(head, gold, 0, 0.02, -0.269, 0.069, 0.069, 0.012, 0.785)
+  tube(head, white, 0, 0.064, 0.044, 0.181, 0.213, 0.187, 0.93)
+  tube(head, white, 0, -0.082, 0.044, 0.212, 0.087, 0.145, 0.93)
+  for (let s of [-1, 1]) {
+    const face = (c, ...a) =>
+      tri(head, c, ...a.map((v, i) => (i % 3 ? v : v * s)))
+    face(white, 0.045, 0.105, 0.184, 0.206, 0.024, 0.1, 0.224, 0.36, 0.019)
+    face(white, 0.206, 0.024, 0.1, 0.224, 0.36, 0.019, 0.179, 0.102, -0.123)
+    face(red, 0.093, 0.125, 0.163, 0.18, 0.092, 0.132, 0.21, 0.3, 0.052)
+    face(dark, 0.12, 0.137, 0.149, 0.172, 0.119, 0.14, 0.199, 0.249, 0.081)
+    face(white, 0, 0.148, 0.21, 0.206, 0.068, 0.13, 0, -0.11, 0.277)
+    face(white, 0.206, 0.068, 0.13, 0.162, -0.092, 0.129, 0, -0.11, 0.277)
+    face(white, 0.162, -0.092, 0.129, 0, -0.178, 0.185, 0, -0.11, 0.277)
+    face(red, 0.025, 0.046, 0.244, 0.187, 0.119, 0.15, 0.116, 0.051, 0.202)
+    face(dark, 0.022, -0.012, 0.26, 0.192, 0.066, 0.159, 0.107, -0.055, 0.222)
+    face(gold, 0.042, -0.012, 0.262, 0.151, 0.034, 0.191, 0.099, -0.028, 0.233)
+    face(red, 0.063, -0.08, 0.25, 0.191, -0.012, 0.167, 0.147, -0.06, 0.205)
+    face(red, 0, 0.132, 0.221, 0.032, 0.079, 0.229, 0, 0.025, 0.253)
+    face(dark, 0, -0.098, 0.283, 0.038, -0.094, 0.261, 0, -0.127, 0.255)
+    box(head, gold, s * 0.21, -0.07, 0.045, 0.025, 0.126, 0.025)
+    box(head, red, s * 0.21, -0.139, 0.045, 0.038, 0.082, 0.038)
+    let arm = group(torso, s * 0.323, 0.47, 0),
+      leg = group(root, s * 0.14, 1, 0)
+    tube(arm, black, 0, -0.159, 0, 0.116, 0.086, 0.39, 0.98)
+    tube(arm, white, 0, -0.027, 0, 0.094, 0.149, 0.158, 0.94)
+    tube(arm, red, 0, -0.107, 0, 0.145, 0.15, 0.026, 0.95)
+    tube(arm, grey, 0, -0.394, 0.025, 0.1, 0.075, 0.24, 1, 0, -0.16)
+    for (let j = 0; j < 3; j++)
+      tube(
+        arm,
+        j === 2 ? gold : black,
+        0,
+        -0.34 - j * 0.074,
+        0.02 + j * 0.012,
+        0.108 - j * 0.009,
+        0.102 - j * 0.009,
+        0.045,
+        1,
+      )
+    box(arm, dark, 0, -0.58, 0.073, 0.144, 0.18, 0.16)
+    box(arm, grey, -s * 0.064, -0.55, 0.125, 0.066, 0.12, 0.075)
+    tube(leg, black, 0, -0.232, 0, 0.136, 0.114, 0.477, 1.09)
+    tube(leg, dark, 0, -0.24, 0, 0.144, 0.138, 0.074, 1.06)
+    box(leg, grey, s * 0.125, -0.229, 0, 0.077, 0.183, 0.204)
+    box(leg, gold, s * 0.167, -0.194, 0, 0.018, 0.038, 0.124)
+    tube(leg, dark, 0, -0.696, 0, 0.106, 0.077, 0.45, 0.99)
+    box(leg, grey, 0, -0.516, 0.072, 0.183, 0.202, 0.117)
+    box(leg, white, 0, -0.516, 0.136, 0.115, 0.121, 0.023, 0.785)
+    for (let j = 0; j < 3; j++)
+      tube(
+        leg,
+        j === 0 ? red : grey,
+        0,
+        -0.678 - j * 0.068,
+        0,
+        0.108 - j * 0.005,
+        0.1 - j * 0.005,
+        0.041,
+        1.05,
+        s * 0.12,
+      )
+    box(leg, black, 0, -0.902, 0.049, 0.199, 0.186, 0.32)
+    box(leg, red, 0, -0.979, 0.049, 0.205, 0.046, 0.33)
+    bake(arm)
+    bake(leg)
+  }
+  box(gun, grey, 0, 0, 0, 0.115, 0.15, 0.59)
+  box(gun, dark, 0, 0, 0.34, 0.069, 0.087, 0.33)
+  box(gun, red, 0, 0, 0.493, 0.086, 0.094, 0.067)
+  box(gun, dark, 0, -0.118, 0, 0.09, 0.24, 0.107)
+  box(gun, black, 0, 0.104, -0.09, 0.079, 0.074, 0.156)
+  for (let p of [head, sword, scarf, gun, torso]) bake(p)
+  return root
+}
+export function avatar(id) {
+  const root = (templates[id] ??= template(id)).clone(),
+    [body, l, r] = root.children,
+    [head, tail, gun, sword, a, b] = body.children
+  root.pose = (t, moving, e, lobby = false, aim = 0) => {
+    let f = Math.sin(t * 10),
+      wave = Math.sin(t * 6),
+      dance = e === 2,
+      spin = e === 3
+    body.position.y =
+      1 +
+      0.009 * Math.sin(t * 3) +
+      (dance ? 0.078 * Math.abs(wave) : moving ? 0.045 * Math.abs(f) : 0)
+    body.rotation.set(
+      moving ? 0.15 : 0,
+      lobby ? -0.27 : 0,
+      dance ? 0.21 * wave : 0,
+    )
+    head.rotation.set(
+      0.04 + Math.sin(t * 2) * 0.04 - aim,
+      lobby ? 0.32 : 0,
+      e === 1 ? 0.16 : 0,
+    )
+    tail.rotation.z = 0.16 * Math.sin(3 * t)
+    tail.rotation.y = 0.89 + 0.14 * wave
+    gun.visible = !lobby && !e
+    gun.rotation.x = -aim
+    gun.position.y = 0.37 + 0.39 * Math.sin(aim)
+    ;[l, r].forEach((o, i) => {
+      let s = i * 2 - 1
+      o.rotation.z = s * (dance ? 0.26 : 0.13)
+      o.rotation.x = moving ? s * f * 0.61 : dance ? s * wave * 0.24 : 0
+    })
+    ;[a, b].forEach((o, i) => {
+      let s = i * 2 - 1
+      o.rotation.z =
+        s *
+        (spin
+          ? 1.55
+          : dance
+            ? 1.44 + wave
+            : e === 1 && i
+              ? 2.64 + 0.35 * wave
+              : 0.19)
+      o.rotation.x = e ? -0.18 : lobby ? -0.08 : -1.27 - aim
+      o.rotation.y = !lobby && !e && i ? -0.89 : 0
+    })
+    root.rotation.z = spin ? 0.09 * Math.sin(t * 9) : 0
+  }
+  return root
+}
